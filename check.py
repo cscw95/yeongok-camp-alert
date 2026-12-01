@@ -1,0 +1,237 @@
+"""연곡솔향기 캠핑장 금~일 연박 빈자리 확인 한 번 (GitHub Actions에서 실행).
+
+실행:  python3 check.py --site site
+  1. site/data.json(이전 확인 결과)을 읽는다.
+  2. 예약 현황을 한 번 수집해 이전 결과와 비교한다.
+  3. 새 결과를 site/data.json에 쓰고, 새 자리가 있으면 휴대폰으로 알린다.
+계속 떠 있는 프로그램이 아니므로 다음 실행이 알아야 할 것은 모두 data.json에 담는다.
+표준 라이브러리만 쓴다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from collector import KST, SiteError, collect
+
+VERSION = "cloud-1.0.0"
+ZONES = ("A", "B")
+HERE = Path(__file__).resolve().parent
+DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}
+MAX_EVENTS = 200
+MAX_LINES = 8  # 알림 한 건에 담는 줄 수
+FAIL_ALERT = 6  # 이만큼 연속으로 실패하면 한 번 알린다
+TITLE = "연곡솔향기 캠핑장 빈자리"
+RESERV_URL = "https://camping.gtdc.or.kr/pub/reserv.do"
+
+
+def load_config(path: Path) -> dict:
+    """config.json을 읽는다. 없거나 잘못된 값은 기본값으로 둔다."""
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        saved = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return cfg
+    if not isinstance(saved, dict):
+        return cfg
+    if isinstance(saved.get("notify"), bool):
+        cfg["notify"] = saved["notify"]
+    if saved.get("mode") in ("zero", "any"):
+        cfg["mode"] = saved["mode"]
+    if isinstance(saved.get("muted"), list):
+        cfg["muted"] = [str(k)[:10] for k in saved["muted"]][:20]
+    return cfg
+
+
+def load_prev(site: Path) -> dict:
+    try:
+        prev = json.loads((site / "data.json").read_text("utf-8"))
+        return prev if isinstance(prev, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    tmp.replace(path)
+
+
+def diff(snapshot: dict, known: dict, config: dict, first: bool, today: date):
+    """이전에 확인한 자리(known)와 비교해 변경 기록, 알림, 새 known을 만든다.
+
+    known은 '주말|구역' -> 사이트 이름 목록. 조회에 실패한 구역은 이전 값을 그대로 둔다.
+    알림은 (주말, 예약 달, 문구) 묶음이다.
+    """
+    events, alerts = [], []
+    nxt = {}
+    for kid, names in known.items():  # 지난 주말은 버린다
+        try:
+            if date.fromisoformat(kid.split("|")[0]) + timedelta(days=2) >= today:
+                nxt[kid] = list(names)
+        except ValueError:
+            pass
+    ts = snapshot["fetched_at"]
+    for w in snapshot["weekends"]:
+        if w["status"] != "open":
+            continue
+        for letter, z in w["zones"].items():
+            if z.get("note"):
+                continue
+            kid = f"{w['key']}|{letter}"
+            names = [s["name"] for s in z["sites"]]
+            old = nxt.get(kid)
+            nxt[kid] = names
+            base = {"ts": ts, "weekend": w["key"], "label": w["label"], "zone": letter}
+            if old is None:
+                if not first:
+                    events.append({**base, "type": "open", "sites": names})
+                    if names:
+                        alerts.append((w["key"], w["month"], f"{w['label']} {letter}구역 예약 오픈, 연박 가능 {len(names)}면"))
+                continue
+            added = [n for n in names if n not in old]
+            removed = sorted(set(old) - set(names))
+            if added:
+                events.append({**base, "type": "add", "sites": added})
+                if config["mode"] == "any" or not old:
+                    shown = ", ".join(added[:6]) + (" 외" if len(added) > 6 else "")
+                    alerts.append((w["key"], w["month"], f"{w['label']} {letter}구역 빈자리 {shown}"))
+            if removed:
+                events.append({**base, "type": "gone", "sites": removed})
+    muted = set(config["muted"])
+    return events, [a for a in alerts if a[0] not in muted], nxt
+
+
+def http_post(url: str, body: bytes, headers: dict) -> None:
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": "camp-alert", **headers})
+    with urllib.request.urlopen(req, timeout=20) as res:
+        res.read()
+
+
+def channels(env) -> list[str]:
+    """휴대폰 알림을 보낼 수 있게 설정된 경로."""
+    out = []
+    if env.get("NTFY_TOPIC"):
+        out.append("ntfy")
+    if env.get("TELEGRAM_TOKEN") and env.get("TELEGRAM_CHAT_ID"):
+        out.append("telegram")
+    return out
+
+
+def dashboard_url(env) -> str | None:
+    owner, _, name = (env.get("GITHUB_REPOSITORY") or "").partition("/")
+    return f"https://{owner.lower()}.github.io/{name}/" if owner and name else None
+
+
+def notify(title: str, lines: list[str], click: str, env, post=http_post) -> list[str]:
+    """설정된 경로로 알림을 보낸다. 실패한 경로의 이름과 이유를 돌려준다(주소와 토큰은 담지 않는다)."""
+    if len(lines) > MAX_LINES:
+        lines = lines[:MAX_LINES] + [f"외 {len(lines) - MAX_LINES}건"]
+    text = "\n".join(lines)
+    board = dashboard_url(env)
+    failed = []
+    if env.get("NTFY_TOPIC"):
+        msg = {"topic": env["NTFY_TOPIC"], "title": title, "message": text, "click": click, "tags": ["tent"]}
+        if board:
+            msg["icon"] = board + "icon.png"
+            msg["actions"] = [{"action": "view", "label": "대시보드", "url": board}]
+        try:
+            post((env.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/"),
+                 json.dumps(msg).encode(), {"Content-Type": "application/json"})
+        except (OSError, ValueError) as exc:
+            failed.append(f"ntfy: {type(exc).__name__}")
+    if env.get("TELEGRAM_TOKEN") and env.get("TELEGRAM_CHAT_ID"):
+        body = f"{title}\n{text}\n예약: {click}" + (f"\n대시보드: {board}" if board else "")
+        form = {"chat_id": env["TELEGRAM_CHAT_ID"], "text": body, "disable_web_page_preview": "true"}
+        try:
+            post(f"https://api.telegram.org/bot{env['TELEGRAM_TOKEN']}/sendMessage",
+                 urllib.parse.urlencode(form).encode(), {"Content-Type": "application/x-www-form-urlencoded"})
+        except (OSError, ValueError) as exc:
+            failed.append(f"telegram: {type(exc).__name__}")
+    return failed
+
+
+def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_post, now: datetime | None = None) -> int:
+    """한 번 확인한다. 수집에 성공하면 0, 실패하면 1을 돌려준다(어느 쪽이든 data.json은 쓴다)."""
+    now = now or datetime.now(KST)
+    prev = load_prev(site)
+    snapshot = prev.get("snapshot") if isinstance(prev.get("snapshot"), dict) else None
+    known = prev.get("known") if isinstance(prev.get("known"), dict) else {}
+    events = prev.get("events") if isinstance(prev.get("events"), list) else []
+    streak = prev.get("fail_streak") if isinstance(prev.get("fail_streak"), int) else 0
+    ways = channels(env)
+    out = {
+        "version": VERSION, "checked_at": now.isoformat(timespec="seconds"), "snapshot": snapshot,
+        "known": known, "events": events, "config": config, "last_error": None, "fail_streak": 0,
+        "push": ways, "push_error": None, "repo": env.get("GITHUB_REPOSITORY") or None,
+    }
+    try:
+        fresh = collect_fn(ZONES, now=now)
+    except Exception as exc:  # 사이트 무응답, 응답 구조 변화 등. 이전 결과는 그대로 둔다.
+        message = str(exc) if isinstance(exc, SiteError) else f"처리 오류: {exc!r}"
+        out["last_error"] = {"ts": out["checked_at"], "message": message}
+        out["fail_streak"] = streak + 1
+        if out["fail_streak"] == FAIL_ALERT and config["notify"] and ways:
+            failed = notify("연곡솔향기 캠핑장 확인 실패",
+                            [f"예약 현황 조회가 {FAIL_ALERT}번 연속 실패했습니다.", message[:120]],
+                            dashboard_url(env) or RESERV_URL, env, post)
+            out["push_error"] = ", ".join(failed) or None
+        save_json(site / "data.json", out)
+        print(f"확인 실패({out['fail_streak']}번째): {message}")
+        return 1
+
+    new_events, alerts, known = diff(fresh, known, config, first=snapshot is None, today=now.date())
+    out.update(snapshot=fresh, known=known, events=(events + new_events)[-MAX_EVENTS:])
+    sent = 0
+    if alerts and config["notify"] and ways:
+        failed = notify(TITLE, [a[2] for a in alerts], f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
+        out["push_error"] = ", ".join(failed) or None
+        sent = len(alerts)
+    save_json(site / "data.json", out)
+
+    parts = []
+    for w in fresh["weekends"]:
+        if w["status"] == "open":
+            parts.append(w["label"] + " " + " ".join(f"{k} {len(z['sites'])}면" for k, z in w["zones"].items()))
+    print("확인 완료: " + (" / ".join(parts) or "열린 주말 없음"))
+    print(f"변경 {len(new_events)}건, 알림 대상 {len(alerts)}건, 보낸 알림 {sent}건, 알림 경로 {', '.join(ways) or '없음'}")
+    if out["push_error"]:
+        print(f"알림 전송 실패: {out['push_error']}")
+    return 0
+
+
+def test_notify(env=os.environ, post=http_post) -> int:
+    ways = channels(env)
+    if not ways:
+        print("알림 경로가 없습니다. 저장소의 Secrets에 NTFY_TOPIC 또는 TELEGRAM_TOKEN과 TELEGRAM_CHAT_ID를 넣어 주세요.")
+        return 1
+    failed = notify(TITLE, ["알림 테스트입니다. 이렇게 표시됩니다."], dashboard_url(env) or RESERV_URL, env, post)
+    if failed:
+        print(f"알림 전송 실패: {', '.join(failed)}")
+        return 1
+    print(f"알림을 보냈습니다: {', '.join(ways)}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="연곡솔향기 캠핑장 빈자리 확인 한 번")
+    ap.add_argument("--site", default="site", help="data.json을 읽고 쓸 폴더")
+    ap.add_argument("--config", default=str(HERE / "config.json"))
+    ap.add_argument("--strict", action="store_true", help="수집에 실패하면 실패로 끝낸다")
+    ap.add_argument("--test-notify", action="store_true", help="휴대폰 알림 테스트만 보낸다")
+    args = ap.parse_args(argv)
+    if args.test_notify:
+        return test_notify()
+    code = run(Path(args.site), load_config(Path(args.config)))
+    return code if args.strict else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

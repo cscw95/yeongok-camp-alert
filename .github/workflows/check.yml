@@ -1,0 +1,61 @@
+name: 빈자리 확인
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # 약 5분마다. GitHub가 혼잡하면 더 늦게 돈다.
+  workflow_dispatch:
+    inputs:
+      test_notify:
+        description: 휴대폰 알림 테스트만 보내기
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # 확인 결과를 data 가지에 올린다
+
+concurrency:
+  group: camp-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+      TEST_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notify }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NTFY_SERVER: ${{ vars.NTFY_SERVER }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: 코드 가져오기
+        run: git clone -q --depth=1 "$REMOTE" .
+
+      - name: 휴대폰 알림 테스트
+        if: env.TEST_ONLY == 'true'
+        run: python3 check.py --test-notify
+
+      - name: 이전 결과 가져오기
+        if: env.TEST_ONLY != 'true'
+        run: sh publish.sh fetch
+
+      - name: 빈자리 확인
+        id: check
+        if: env.TEST_ONLY != 'true'
+        run: |
+          code=0
+          python3 check.py --site site --strict || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: 결과 올리기
+        if: env.TEST_ONLY != 'true'
+        run: sh publish.sh push
+
+      # 예약 실행은 사이트가 잠깐 안 될 때마다 실패 메일이 오지 않도록 성공으로 끝낸다(대시보드에 표시됨).
+      # 직접 실행했을 때만 실패로 표시해 바로 알 수 있게 한다.
+      - name: 직접 실행했을 때 확인 실패 표시
+        if: env.TEST_ONLY != 'true' && github.event_name == 'workflow_dispatch' && steps.check.outputs.code != '0'
+        run: |
+          echo "예약 현황 조회에 실패했습니다. 위 '빈자리 확인' 단계의 출력을 확인하세요."
+          exit 1

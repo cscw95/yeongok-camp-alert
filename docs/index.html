@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>연곡솔향기 캠핑장 빈자리 알림</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="연곡캠핑">
+<style>
+  :root {
+    --bg: #f4f1ea; --surface: #fffdf8; --sunken: #ece7dc; --line: #ddd5c5;
+    --ink: #1f2a24; --muted: #66706a; --faint: #8d958f;
+    --pine: #1f6b4a; --pine-soft: #dcebe1; --pine-ink: #134a32;
+    --sea: #1d5f86; --sea-soft: #dbe9f1;
+    --new: #c2570c; --new-soft: #fbe6d3; --warn: #a23b2a; --warn-soft: #f6dfda;
+    --shadow: 0 1px 2px rgba(31,42,36,.06), 0 6px 20px rgba(31,42,36,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141a17; --surface: #1c2420; --sunken: #232d28; --line: #303c35;
+      --ink: #e8ede9; --muted: #a3ada6; --faint: #7d8881;
+      --pine: #5fc091; --pine-soft: #1f3a2d; --pine-ink: #a9e2c4;
+      --sea: #6fb5dc; --sea-soft: #1c3342;
+      --new: #f2a05a; --new-soft: #40291a; --warn: #f0907f; --warn-soft: #3d2420;
+      --shadow: 0 1px 2px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 "Pretendard", "Apple SD Gothic Neo", -apple-system, "Noto Sans KR", sans-serif;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+
+  header { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .brand img { flex: none; filter: drop-shadow(0 2px 5px rgba(31,42,36,.18)); }
+  .eyebrow { margin: 0 0 2px; font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--pine); }
+  h1 { margin: 0; font-size: 26px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
+  .status { display: flex; align-items: center; gap: 12px; }
+  .status p { margin: 0; text-align: right; font-size: 13px; color: var(--muted); }
+  .status strong { display: block; font-size: 14px; color: var(--ink); font-weight: 600; }
+  .status .late { color: var(--warn); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 9px;
+    padding: 8px 14px; font-weight: 600; font-size: 14px; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--pine); }
+  .btn.primary { background: var(--pine); border-color: var(--pine); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0e1a14; } }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  .error { margin: 18px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+
+  .settings {
+    margin: 22px 0 26px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
+    background: var(--sunken); border-radius: 12px; font-size: 14px;
+  }
+  .settings .spacer { flex: 1; }
+  .settings a { font-size: 14px; font-weight: 600; color: var(--pine); text-decoration: none; white-space: nowrap; margin-left: 8px; }
+  .settings a:hover { text-decoration: underline; }
+  .tag { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+  .tag.on { border-color: transparent; background: var(--pine-soft); color: var(--pine-ink); font-weight: 600; }
+  .tag.off { border-color: transparent; background: var(--new-soft); color: var(--new); font-weight: 600; }
+
+  .weekend { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); margin-bottom: 18px; overflow: hidden; }
+  .weekend-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
+  .weekend-head h2 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+  .dday { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+  .weekend-head .spacer { flex: 1; }
+  .weekend-head a { font-size: 14px; font-weight: 600; color: var(--pine); text-decoration: none; white-space: nowrap; }
+  .weekend-head a:hover { text-decoration: underline; }
+  .zones { display: grid; grid-template-columns: 1fr 1fr; }
+  .zone { padding: 16px 20px 18px; min-width: 0; }
+  .zone + .zone { border-left: 1px solid var(--line); }
+  .zone-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .zone-name { font-weight: 700; font-size: 14px; }
+  .zone-name span { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .zone-price { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .count { margin: 6px 0 2px; font-size: 15px; color: var(--muted); }
+  .count b { font-size: 34px; line-height: 1.1; font-weight: 750; letter-spacing: -.03em; color: var(--pine); margin-right: 3px; }
+  .zone[data-z="B"] .count b { color: var(--sea); }
+  .zone.none .count b { color: var(--faint); }
+  .nights { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .chips li { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 7px; background: var(--pine-soft); color: var(--pine-ink); }
+  .zone[data-z="B"] .chips li { background: var(--sea-soft); color: var(--sea); }
+  .chips li.fresh, .zone[data-z="B"] .chips li.fresh { background: var(--new-soft); color: var(--new); box-shadow: inset 0 0 0 1px var(--new); }
+  .chips li.cert { border: 1px dashed currentColor; background: transparent; }
+  .chips li small { font-weight: 500; margin-left: 4px; opacity: .85; }
+  .zone-note { margin: 10px 0 0; font-size: 13px; color: var(--faint); }
+
+  .waiting { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 14px 20px; border: 1px dashed var(--line); border-radius: 14px; margin-bottom: 12px; color: var(--muted); }
+  .waiting strong { color: var(--ink); font-size: 16px; }
+
+  h3 { margin: 34px 0 10px; font-size: 16px; }
+  .log { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .log li { display: grid; grid-template-columns: 96px 150px 1fr; gap: 12px; padding: 9px 16px; font-size: 14px; border-top: 1px solid var(--line); }
+  .log li:first-child { border-top: 0; }
+  .log time { color: var(--faint); }
+  .log .wk { color: var(--muted); }
+  .log .add { color: var(--new); font-weight: 600; }
+  .log .gone { color: var(--muted); }
+  .empty { padding: 22px 16px; color: var(--faint); font-size: 14px; text-align: center; }
+  footer { margin-top: 28px; font-size: 12.5px; color: var(--faint); }
+  footer a { color: inherit; }
+
+  @media (max-width: 720px) {
+    main { padding: 20px 14px 48px; }
+    h1 { font-size: 21px; }
+    .brand img { width: 46px; height: 46px; }
+    .status { width: 100%; justify-content: space-between; }
+    .zones { grid-template-columns: 1fr; }
+    .zone + .zone { border-left: 0; border-top: 1px solid var(--line); }
+    .status p { text-align: left; }
+    .settings .spacer { flex-basis: 100%; height: 0; }
+    .settings a { margin-left: 0; margin-right: 12px; }
+    .log li { grid-template-columns: 1fr; gap: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <img src="icon.png" width="56" height="56" alt="">
+      <div>
+        <p class="eyebrow">금요일 체크인, 일요일 체크아웃 2박</p>
+        <h1>연곡솔향기 캠핑장 A, B구역 연박 빈자리</h1>
+      </div>
+    </div>
+    <div class="status">
+      <p><strong id="checked">불러오는 중…</strong><span id="next"></span></p>
+      <button class="btn primary" id="refresh">새로 고침</button>
+    </div>
+  </header>
+
+  <div class="error" id="error" hidden></div>
+
+  <section class="settings" aria-label="알림 설정" id="settings" hidden>
+    <span class="tag" id="pushTag"></span>
+    <span class="tag" id="modeTag"></span>
+    <span class="tag">약 5분마다 자동 확인</span>
+    <span class="spacer"></span>
+    <a id="editLink" target="_blank" rel="noopener" hidden>설정 바꾸기 ↗</a>
+    <a id="runLink" target="_blank" rel="noopener" hidden>지금 확인 실행 ↗</a>
+  </section>
+
+  <section id="weekends" aria-live="polite"></section>
+
+  <h3>변경 기록</h3>
+  <ul class="log" id="log"></ul>
+
+  <footer>
+    자료 출처는 강릉관광개발공사 <a href="https://camping.gtdc.or.kr/pub/reserv.do" target="_blank" rel="noopener">연곡해변캠핑장 온라인예약</a>이며,
+    예약은 해당 사이트에서 직접 진행해야 합니다. 주황색 칩은 최근 30분 안에 새로 나온 자리입니다.
+    확인은 GitHub가 약 5분마다 돌리며, 혼잡할 때는 더 늦어질 수 있습니다.
+  </footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const FRESH_MS = 30 * 60 * 1000;
+const LATE_MIN = 20;       // 마지막 확인이 이보다 오래되면 늦어지고 있다고 표시한다
+const RELOAD_MS = 120000;  // 화면이 열려 있는 동안 결과를 다시 읽는 간격
+const BRANCH = 'data';
+let data = null, lastLoad = 0;
+
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') node.className = v; else if (k === 'text') node.textContent = v;
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null) node.append(kid);
+  return node;
+};
+const won = (n) => n.toLocaleString('ko-KR') + '원';
+const KST = { timeZone: 'Asia/Seoul' };
+const hm = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { ...KST, hour: '2-digit', minute: '2-digit', hour12: false });
+const md = (iso) => new Date(iso).toLocaleDateString('ko-KR', { ...KST, month: 'numeric', day: 'numeric' }).replace(/\.\s*/g, '/').replace(/\/$/, '');
+const todayKST = () => new Date().toLocaleDateString('sv-SE', KST);  // YYYY-MM-DD
+
+// 이 페이지가 올라간 저장소. 주소가 '계정.github.io/저장소/' 꼴일 때만 알 수 있다.
+function repoSlug() {
+  const m = location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+  const seg = location.pathname.split('/').filter(Boolean)[0];
+  return m && seg && /^[\w.-]+$/.test(seg) ? `${m[1]}/${seg}` : null;
+}
+const REPO = repoSlug();
+
+async function fetchData() {
+  // 로컬 시험용: ?src=data.json 처럼 같은 주소 안의 파일만 받는다.
+  const src = new URLSearchParams(location.search).get('src');
+  if (src) {
+    const url = new URL(src, location.href);
+    if (url.origin !== location.origin) throw new Error('src');
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('none');
+    return res.json();
+  }
+  if (!REPO) throw new Error('repo');
+  // 확인 결과는 저장소의 data 가지에 있다. GitHub API가 가장 빨리 반영하고,
+  // 조회 한도에 걸리면 조금 늦게 반영되는 파일 주소로 읽는다.
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/contents/data.json?ref=${BRANCH}`,
+      { headers: { Accept: 'application/vnd.github.raw+json' } });
+    if (res.ok) return await res.json();
+    if (res.status === 404) throw new Error('none');
+  } catch (e) { if (e.message === 'none') throw e; }
+  const res = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/data.json`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(res.status === 404 ? 'none' : 'net');
+  return res.json();
+}
+
+function freshSet(events) {
+  const set = new Set(), now = Date.now();
+  for (const e of events) {
+    if (e.type === 'add' && now - new Date(e.ts).getTime() < FRESH_MS)
+      for (const s of e.sites) set.add(`${e.weekend}|${e.zone}|${s}`);
+  }
+  return set;
+}
+
+function zoneCard(w, letter, z, fresh) {
+  const n = z.sites.length;
+  const prices = z.sites.map((s) => s.price).filter(Boolean);
+  const min = prices.length ? Math.min(...prices) : null;
+  const varied = prices.length && Math.max(...prices) !== min;
+  const type = z.title.split('-')[1] || '';
+  const nights = z.fri_free == null ? '' : `하루씩은 금 ${z.fri_free}면, 토 ${z.sat_free}면 남음 (전체 ${z.total}면)`;
+  return el('div', { class: 'zone' + (n ? '' : ' none'), 'data-z': letter },
+    el('div', { class: 'zone-top' },
+      el('div', { class: 'zone-name', text: `${letter}구역` }, el('span', { text: type })),
+      min ? el('div', { class: 'zone-price', text: `2박 ${won(min)}${varied ? '부터' : ''}` }) : null),
+    el('p', { class: 'count' }, el('b', { text: String(n) }), n ? '면 연박 가능' : '면, 연박 가능한 자리 없음'),
+    el('p', { class: 'nights', text: nights }),
+    n ? el('ul', { class: 'chips' }, z.sites.map((s) => {
+      const isNew = fresh.has(`${w.key}|${letter}|${s.name}`);
+      return el('li', { class: [isNew && 'fresh', s.cert && 'cert'].filter(Boolean).join(' '), title: s.cert ? '예약 사이트에 인증 필요로 표시된 자리' : null, text: s.name },
+        s.cert ? el('small', { text: '인증 필요' }) : null, isNew ? el('small', { text: '새로 나옴' }) : null);
+    })) : null,
+    z.note ? el('p', { class: 'zone-note', text: `조회 안내: ${z.note}` }) : null);
+}
+
+function render() {
+  const { snapshot, last_error } = data;
+  const events = (data.events || []).slice().reverse();
+  const config = { notify: true, mode: 'any', muted: [], ...(data.config || {}) };
+  const push = data.push || [];
+
+  const errs = [];
+  if (last_error) errs.push(`${hm(last_error.ts)} 확인 실패: ${last_error.message} (이전 결과를 표시 중)`);
+  if (data.push_error) errs.push(`휴대폰 알림 전송 실패: ${data.push_error}`);
+  $('error').hidden = !errs.length;
+  $('error').textContent = errs.join(' / ');
+
+  $('settings').hidden = false;
+  const pushTag = $('pushTag');
+  if (!push.length) { pushTag.className = 'tag off'; pushTag.textContent = '휴대폰 알림 미연결'; pushTag.title = '저장소 Secrets에 NTFY_TOPIC 등을 넣으면 휴대폰으로 알림을 보냅니다.'; }
+  else if (!config.notify) { pushTag.className = 'tag off'; pushTag.textContent = '휴대폰 알림 꺼짐'; pushTag.title = ''; }
+  else { pushTag.className = 'tag on'; pushTag.textContent = `휴대폰 알림 켜짐 (${push.join(', ')})`; pushTag.title = ''; }
+  $('modeTag').textContent = config.mode === 'zero' ? '알림 기준: 마감이던 구역에 자리가 날 때' : '알림 기준: 새 자리가 나올 때마다';
+  if (REPO) {
+    $('editLink').href = `https://github.com/${REPO}/edit/main/config.json`;
+    $('runLink').href = `https://github.com/${REPO}/actions/workflows/check.yml`;
+    $('editLink').hidden = $('runLink').hidden = false;
+  }
+
+  const box = $('weekends');
+  if (!snapshot) { box.replaceChildren(el('p', { class: 'empty', text: '아직 확인에 성공한 적이 없습니다.' })); }
+  else {
+    const fresh = freshSet(events);
+    const today = new Date(todayKST() + 'T00:00:00');
+    box.replaceChildren(...snapshot.weekends.map((w) => {
+      if (w.status !== 'open')
+        return el('div', { class: 'waiting' }, el('strong', { text: w.label }), el('span', { text: `아직 예약 전: ${w.note}` }));
+      const days = Math.round((new Date(w.fri + 'T00:00:00') - today) / 864e5);
+      const muted = config.muted.includes(w.key);
+      return el('article', { class: 'weekend' },
+        el('div', { class: 'weekend-head' },
+          el('h2', { text: w.label }),
+          el('span', { class: 'dday', text: days === 0 ? '오늘 체크인' : days < 0 ? '진행 중' : `${days}일 뒤` }),
+          muted ? el('span', { class: 'tag', title: 'config.json의 muted에 들어 있는 주말입니다.', text: '이 주말 알림 꺼 둠' }) : null,
+          el('span', { class: 'spacer' }),
+          el('a', { href: `https://camping.gtdc.or.kr/pub/reserv.do?tmonth=${encodeURIComponent(w.month)}`, target: '_blank', rel: 'noopener', text: '예약 페이지 열기 ↗' })),
+        el('div', { class: 'zones' }, Object.entries(w.zones).map(([letter, z]) => zoneCard(w, letter, z, fresh))));
+    }));
+  }
+
+  const log = $('log');
+  if (!events.length) log.replaceChildren(el('li', { class: 'empty', style: 'display:block', text: '아직 변경이 없습니다. 자리가 새로 나오거나 마감되면 여기에 쌓입니다.' }));
+  else log.replaceChildren(...events.slice(0, 40).map((e) => {
+    const names = e.sites.slice(0, 12).join(', ') + (e.sites.length > 12 ? ` 외 ${e.sites.length - 12}면` : '');
+    const text = e.type === 'add' ? `${e.zone}구역 새로 나옴: ${names}`
+      : e.type === 'gone' ? `${e.zone}구역 마감: ${names}`
+      : `${e.zone}구역 예약 오픈, 연박 가능 ${e.sites.length}면`;
+    return el('li', {}, el('time', { text: `${md(e.ts)} ${hm(e.ts)}` }), el('span', { class: 'wk', text: e.label }),
+      el('span', { class: e.type === 'gone' ? 'gone' : 'add', text }));
+  }));
+  tick();
+}
+
+function tick() {
+  if (!data) return;
+  const at = data.checked_at;
+  if (!at) { $('checked').textContent = '확인 대기'; $('next').textContent = ''; return; }
+  const min = Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000));
+  $('checked').textContent = `${hm(at)} 확인`;
+  const next = $('next');
+  next.className = min >= LATE_MIN ? 'late' : '';
+  const ago = min < 1 ? '방금 전' : min < 60 ? `${min}분 전` : `${Math.floor(min / 60)}시간 ${min % 60}분 전`;
+  next.textContent = min >= LATE_MIN ? `${ago}, 확인이 늦어지고 있음` : ago;
+}
+
+async function load() {
+  lastLoad = Date.now();
+  try {
+    data = await fetchData();
+    render();
+  } catch (e) {
+    if (data) return;  // 이미 보여 주는 결과가 있으면 그대로 둔다
+    $('checked').textContent = '결과 없음';
+    $('error').hidden = false;
+    $('error').textContent = e.message === 'none' ? '아직 확인 결과가 없습니다. 저장소의 Actions에서 빈자리 확인을 한 번 실행해 주세요.'
+      : e.message === 'repo' ? '이 페이지는 GitHub Pages 주소(계정.github.io/저장소/)에서 열어야 결과를 읽을 수 있습니다.'
+      : '확인 결과를 읽지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+  }
+}
+
+$('refresh').addEventListener('click', async () => {
+  $('refresh').disabled = true;
+  await load();
+  setTimeout(() => ($('refresh').disabled = false), 3000);
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - lastLoad > 20000) load();
+});
+
+load();
+setInterval(tick, 15000);
+setInterval(() => { if (!document.hidden) load(); }, RELOAD_MS);
+</script>
+</body>
+</html>
