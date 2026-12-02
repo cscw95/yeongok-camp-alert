@@ -55,6 +55,11 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: git clone -q --depth=1 "$REMOTE" .
 
+      # 직접 실행했을 때만 날씨가 읽히는지 기록에 남긴다(알림은 보내지 않는다). 읽지 못해도 실행은 계속한다.
+      - name: 날씨 읽기 확인
+        if: github.event_name == 'workflow_dispatch' && !inputs.cont
+        run: python3 weather.py || true
+
       - name: 휴대폰 알림 테스트
         if: env.TEST_ONLY == 'true'
         run: python3 check.py --test-notify

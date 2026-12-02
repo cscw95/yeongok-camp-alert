@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import math
+import sys
+import urllib.error
 import urllib.request
 from datetime import date, timedelta
 
@@ -66,12 +68,23 @@ def parse(payload: dict) -> dict:
     return out
 
 
+last_error = None  # 마지막 fetch가 실패한 이유(성공하면 None). 실행 기록에 남기는 데 쓴다.
+
+
 def fetch(get=http_get) -> dict:
     """예보를 읽어 날짜별로 돌려준다. 읽지 못하면 빈 값(알림은 날씨 없이 나간다)."""
+    global last_error
+    last_error = None
     try:
-        return parse(json.loads(get(URL)))
-    except Exception:  # 날씨는 덤이므로 어떤 이유로든 실패하면 조용히 넘어간다
-        return {}
+        days = parse(json.loads(get(URL)))
+        if not days:
+            last_error = "응답에 예보가 없음"
+        return days
+    except urllib.error.HTTPError as exc:
+        last_error = f"HTTP {exc.code}"
+    except Exception as exc:  # 날씨는 덤이므로 어떤 이유로든 실패하면 넘어간다
+        last_error = type(exc).__name__
+    return {}
 
 
 def _deg(v: float) -> str:
@@ -97,3 +110,14 @@ def weekend_line(days: dict, fri: date) -> str | None:
             text += " 영하"
         parts.append(text)
     return "날씨: " + ", ".join(parts) if parts else None
+
+
+if __name__ == "__main__":  # 날씨가 읽히는지만 확인한다: python3 weather.py
+    from datetime import datetime, timezone
+    found = fetch()
+    if not found:
+        print(f"날씨를 읽지 못했습니다: {last_error}")
+        sys.exit(1)
+    today = datetime.now(timezone(timedelta(hours=9))).date()
+    friday = today + timedelta(days=(4 - today.weekday()) % 7)
+    print(f"날씨 {len(found)}일 치를 읽었습니다. {friday.month}/{friday.day}(금) 주말 {weekend_line(found, friday)}")
