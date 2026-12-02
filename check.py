@@ -218,7 +218,9 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     out.update(snapshot=fresh, known=known, events=(events + new_events)[-MAX_EVENTS:])
     sent = 0
     if alerts and config["notify"] and ways:
-        failed = notify(TITLE, compose(alerts, forecast()), f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
+        lines = compose(alerts, forecast())
+        failed = notify(TITLE, lines, f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
+        print(f"알림 문구 {len(lines)}줄, 그중 날씨 {sum(1 for x in lines if x.startswith('날씨: '))}줄")
         out["push_error"] = ", ".join(failed) or None
         sent = len(alerts)
     save_json(site / "data.json", out)
@@ -249,7 +251,7 @@ def test_notify(env=os.environ, post=http_post, forecast=weather.fetch, today: d
     if failed:
         print(f"알림 전송 실패: {', '.join(failed)}")
         return 1
-    print(f"알림을 보냈습니다: {', '.join(ways)}")
+    print(f"알림을 보냈습니다: {', '.join(ways)} (날씨 줄 {'포함' if sample else '없음'})")
     return 0
 
 
