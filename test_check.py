@@ -256,6 +256,24 @@ def test_map() -> None:
     eq(f"map.js?v={check.VERSION}" in page, True, "화면이 같은 판의 배치도 파일을 읽는다")
 
 
+def test_weather() -> None:
+    """날씨 파일(docs/weather.js)의 위치와 날씨 코드표를 대조한다."""
+    import re
+    docs = Path(__file__).parent / "docs"
+    text = (docs / "weather.js").read_text(encoding="utf-8")
+    lat, lon = (float(v) for v in re.search(r"lat: ([\d.]+), lon: ([\d.]+)", text).groups())
+    eq(37.84 < lat < 37.88 and 128.83 < lon < 128.88, True, "날씨 위치가 연곡해변이다")
+    table = text[text.index("const CODES = {"):text.index("const describe")]
+    codes = {int(m[1]) for m in re.finditer(r"\b(\d+): \['(\w+)', '[^']+'\]", table)}
+    want = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99}
+    eq(codes, want, "WMO 날씨 코드가 모두 표에 있다")
+    kinds = {m[2] for m in re.finditer(r"\b(\d+): \['(\w+)', '[^']+'\]", table)}
+    drawn = set(re.findall(r"^    (\w+): \(\) => \[", text, re.M))
+    eq(kinds <= drawn, True, "표에 나온 그림 종류가 모두 그려져 있다")
+    page = (docs / "index.html").read_text(encoding="utf-8")
+    eq(f"weather.js?v={check.VERSION}" in page, True, "화면이 같은 판의 날씨 파일을 읽는다")
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
@@ -263,4 +281,5 @@ if __name__ == "__main__":
     test_misc()
     test_setup()
     test_map()
+    test_weather()
     print(f"통과: {count}건 대조")
