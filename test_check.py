@@ -6,11 +6,13 @@ import contextlib
 import io
 import json
 import tempfile
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
 import check
 import setup_push
+import weather
 from collector import KST, SiteError
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=KST)
@@ -53,8 +55,11 @@ class Post:
             raise OSError("전송 실패")
 
 
-def step(site: Path, snapshot, cfg=None, env=ENV, post=None):
-    """한 번 확인하고 (종료 코드, data.json, 전송 기록)을 돌려준다. snapshot이 예외면 수집 실패."""
+def step(site: Path, snapshot, cfg=None, env=ENV, post=None, forecast=None):
+    """한 번 확인하고 (종료 코드, data.json, 전송 기록)을 돌려준다. snapshot이 예외면 수집 실패.
+
+    날씨는 실제로 읽지 않는다. forecast를 주지 않으면 예보가 없는 것으로 친다.
+    """
     post = post or Post()
 
     def fake(zones, now=None):
@@ -63,7 +68,7 @@ def step(site: Path, snapshot, cfg=None, env=ENV, post=None):
         return snapshot
 
     with contextlib.redirect_stdout(io.StringIO()):  # 실행 요약 출력은 시험에서 보지 않는다
-        code = check.run(site, {**check.DEFAULT_CONFIG, **(cfg or {})}, env, fake, post, NOW)
+        code = check.run(site, {**check.DEFAULT_CONFIG, **(cfg or {})}, env, fake, post, NOW, forecast or dict)
     return code, json.loads((site / "data.json").read_text("utf-8")), post
 
 
@@ -178,15 +183,16 @@ def test_misc() -> None:
     _, _, nxt = check.diff(snap(), known, check.DEFAULT_CONFIG, False, NOW.date())
     eq(nxt, {"2026-11-30|A": ["A2"]}, "지난 주말과 잘못된 항목은 버린다")
 
+    many = [("2026-12-04", "202612", f"{n}번") for n in range(12)]
+    eq(check.compose(many, {})[-1], "외 4건", "긴 알림은 줄인다")
     post = Post()
-    check.notify("제목", [f"{n}번" for n in range(12)], "https://example.com", {"NTFY_TOPIC": "t"}, post)
-    eq(json.loads(post.calls[0][1])["message"].splitlines()[-1], "외 4건", "긴 알림은 줄인다")
+    check.notify("제목", ["한 줄"], "https://example.com", {"NTFY_TOPIC": "t"}, post)
     eq("actions" in json.loads(post.calls[0][1]), False, "저장소를 모르면 대시보드 단추를 달지 않는다")
 
     with contextlib.redirect_stdout(io.StringIO()):
-        eq(check.test_notify({}, Post()), 1, "알림 경로가 없으면 테스트 실패")
-        eq(check.test_notify({"NTFY_TOPIC": "t"}, Post()), 0, "알림 테스트 성공")
-        eq(check.test_notify({"NTFY_TOPIC": "t"}, Post(fail="ntfy")), 1, "전송에 실패하면 테스트 실패")
+        eq(check.test_notify({}, Post(), dict), 1, "알림 경로가 없으면 테스트 실패")
+        eq(check.test_notify({"NTFY_TOPIC": "t"}, Post(), dict), 0, "알림 테스트 성공")
+        eq(check.test_notify({"NTFY_TOPIC": "t"}, Post(fail="ntfy"), dict), 1, "전송에 실패하면 테스트 실패")
 
     site = Path(tempfile.mkdtemp())
     step(site, snap(weekend("2026-12-04", a=[], b=[])))
@@ -274,6 +280,67 @@ def test_weather() -> None:
     eq(f"weather.js?v={check.VERSION}" in page, True, "화면이 같은 판의 날씨 파일을 읽는다")
 
 
+DAYS = {  # 시험용 예보
+    "2026-12-04": {"code": 3, "tmax": 14.4, "tmin": 7.1, "pop": 69, "gust": 6.7},
+    "2026-12-05": {"code": 81, "tmax": 12.7, "tmin": 3.4, "pop": 100, "gust": 14.2},
+    "2026-12-06": {"code": 0, "tmax": 2.5, "tmin": -0.6, "pop": 10, "gust": None},
+    "2026-12-11": {"code": 71, "tmax": 1.4, "tmin": -3.5, "pop": None, "gust": 5.0},
+}
+
+
+def test_alert_weather() -> None:
+    """알림 문구에 주말 날씨가 붙는지, 날씨가 없어도 알림이 나가는지 대조한다."""
+    import re
+    from datetime import date
+    line = weather.weekend_line(DAYS, date(2026, 12, 4))
+    eq(line, "날씨: 금 흐림 14°/7° 강수 69%, 토 소나기 13°/3° 강수 100% 강풍, 일 맑음 3°/-1° 영하", "주말 날씨 한 줄")
+    eq(weather.weekend_line(DAYS, date(2026, 12, 11)), "날씨: 금 약한 눈 1°/-3° 영하", "예보가 나온 날만 넣는다")
+    eq(weather.weekend_line(DAYS, date(2026, 12, 18)), None, "예보가 없는 주말은 날씨 줄이 없다")
+
+    alerts = [("2026-12-04", "202612", "A 문구"), ("2026-12-04", "202612", "B 문구"), ("2026-12-18", "202612", "먼 주말")]
+    eq(check.compose(alerts, DAYS), ["A 문구", "B 문구", line, "먼 주말"], "주말마다 마지막 문구 뒤에 날씨를 붙인다")
+    eq(check.compose(alerts, {}), ["A 문구", "B 문구", "먼 주말"], "예보를 읽지 못하면 날씨 없이 보낸다")
+    many = [("2026-12-04", "202612", f"{n}번") for n in range(7)] + [("2026-12-11", "202612", f"{n}번") for n in range(7, 12)]
+    lines = check.compose(many, DAYS)
+    eq((len(lines), lines[7], lines[-1]), (9, line, "외 5건"), "날씨 줄까지 넣어 길이를 지키고 남은 건수를 적는다")
+
+    payload = {"daily": {"time": ["2026-12-04", "2026-12-05", "나쁜날"], "weather_code": [3, None, 1],
+                         "temperature_2m_max": [14.4, 9, "x"], "temperature_2m_min": [7.1, 2, 0],
+                         "precipitation_probability_max": [69], "wind_gusts_10m_max": [6.7, float("nan")]}}
+    eq(weather.parse(payload), {"2026-12-04": DAYS["2026-12-04"]}, "빠지거나 잘못된 값이 있는 날은 버린다")
+    eq(weather.parse({"daily": "x"}), {}, "응답 꼴이 다르면 빈 값")
+    eq(weather.fetch(lambda url: b"<html>"), {}, "날씨를 읽지 못하면 빈 값")
+
+    def down(url):
+        raise OSError("연결 실패")
+    eq(weather.fetch(down), {}, "날씨 서버에 연결하지 못해도 빈 값")
+
+    site = Path(tempfile.mkdtemp())
+    step(site, snap(weekend("2026-12-04", a=["A101"], b=[])))
+    calls = []
+    more = snap(weekend("2026-12-04", a=["A101", "A102"], b=[]))
+    _, d, post = step(site, more, forecast=lambda: calls.append(1) or DAYS)
+    text = json.loads(post.calls[0][1])["message"]
+    eq((len(calls), text.splitlines()[-1], d["push_error"]), (1, line, None), "새 자리 알림에 그 주말 날씨가 붙는다")
+    eq(line in dict(urllib.parse.parse_qsl(post.calls[1][1].decode()))["text"], True, "텔레그램 알림에도 날씨가 붙는다")
+    _, _, post = step(site, more, forecast=lambda: calls.append(1) or DAYS)
+    eq((len(calls), len(post.calls)), (1, 0), "보낼 알림이 없으면 날씨를 읽지 않는다")
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        post = Post()
+        check.test_notify({"NTFY_TOPIC": "t"}, post, lambda: DAYS, date(2026, 12, 2))
+    eq(json.loads(post.calls[0][1])["message"].splitlines()[-1], "12/4(금) 주말 " + line, "알림 테스트에 다가오는 주말 날씨를 넣는다")
+
+    # 화면(docs/weather.js)과 같은 위치, 같은 코드표, 같은 기준을 쓴다
+    js = (Path(__file__).parent / "docs" / "weather.js").read_text(encoding="utf-8")
+    lat, lon = (float(v) for v in re.search(r"lat: ([\d.]+), lon: ([\d.]+)", js).groups())
+    eq((lat, lon), weather.PLACE, "알림과 화면의 날씨 위치가 같다")
+    table = js[js.index("const CODES = {"):js.index("const describe")]
+    eq({int(m[1]): m[2] for m in re.finditer(r"\b(\d+): \['\w+', '([^']+)'\]", table)}, weather.CODES, "알림과 화면의 날씨 코드표가 같다")
+    eq((f"d.gust >= {weather.GUST_STRONG}" in js, f"forecast_days={{DAYS}}" in js or "forecast_days=${DAYS}" in js,
+        int(re.search(r"const DAYS = (\d+)", js)[1])), (True, True, weather.DAYS), "강풍 기준과 예보 일수가 같다")
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
@@ -282,4 +349,5 @@ if __name__ == "__main__":
     test_setup()
     test_map()
     test_weather()
+    test_alert_weather()
     print(f"통과: {count}건 대조")

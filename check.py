@@ -18,14 +18,15 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import weather
 from collector import KST, SiteError, collect
 
-VERSION = "cloud-1.4.0"
+VERSION = "cloud-1.4.1"
 ZONES = ("A", "B")
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}
 MAX_EVENTS = 200
-MAX_LINES = 8  # 알림 한 건에 담는 줄 수
+MAX_LINES = 8  # 알림 한 건에 담는 줄 수(날씨 줄 포함)
 FAIL_ALERT = 6  # 이만큼 연속으로 실패하면 한 번 알린다
 TITLE = "연곡솔향기 캠핑장 빈자리"
 RESERV_URL = "https://camping.gtdc.or.kr/pub/reserv.do"
@@ -130,10 +131,32 @@ def dashboard_url(env) -> str | None:
     return f"https://{owner.lower()}.github.io/{name}/" if owner and name else None
 
 
+def compose(alerts: list, days: dict) -> list[str]:
+    """알림 문구를 줄 단위로 만든다. 주말마다 그 주말의 날씨 한 줄을 붙이고, 길면 줄인다.
+
+    alerts는 diff가 돌려준 (주말, 예약 달, 문구) 묶음이고 주말 순서로 모여 있다. days는 날짜별 예보(없으면 빈 값).
+    """
+    lines, used = [], 0
+    for i, (key, _, text) in enumerate(alerts):
+        if len(lines) >= MAX_LINES:
+            break
+        lines.append(text)
+        used = i + 1
+        last_of_weekend = i + 1 == len(alerts) or alerts[i + 1][0] != key
+        if last_of_weekend and days and len(lines) < MAX_LINES:
+            try:
+                line = weather.weekend_line(days, date.fromisoformat(key))
+            except ValueError:
+                line = None
+            if line:
+                lines.append(line)
+    if used < len(alerts):
+        lines.append(f"외 {len(alerts) - used}건")
+    return lines
+
+
 def notify(title: str, lines: list[str], click: str, env, post=http_post) -> list[str]:
     """설정된 경로로 알림을 보낸다. 실패한 경로의 이름과 이유를 돌려준다(주소와 토큰은 담지 않는다)."""
-    if len(lines) > MAX_LINES:
-        lines = lines[:MAX_LINES] + [f"외 {len(lines) - MAX_LINES}건"]
     text = "\n".join(lines)
     board = dashboard_url(env)
     failed = []
@@ -158,8 +181,12 @@ def notify(title: str, lines: list[str], click: str, env, post=http_post) -> lis
     return failed
 
 
-def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_post, now: datetime | None = None) -> int:
-    """한 번 확인한다. 수집에 성공하면 0, 실패하면 1을 돌려준다(어느 쪽이든 data.json은 쓴다)."""
+def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_post, now: datetime | None = None,
+        forecast=weather.fetch) -> int:
+    """한 번 확인한다. 수집에 성공하면 0, 실패하면 1을 돌려준다(어느 쪽이든 data.json은 쓴다).
+
+    날씨(forecast)는 보낼 알림이 있을 때만 읽는다. 읽지 못하면 알림은 날씨 없이 나간다.
+    """
     now = now or datetime.now(KST)
     prev = load_prev(site)
     snapshot = prev.get("snapshot") if isinstance(prev.get("snapshot"), dict) else None
@@ -191,7 +218,7 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     out.update(snapshot=fresh, known=known, events=(events + new_events)[-MAX_EVENTS:])
     sent = 0
     if alerts and config["notify"] and ways:
-        failed = notify(TITLE, [a[2] for a in alerts], f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
+        failed = notify(TITLE, compose(alerts, forecast()), f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
         out["push_error"] = ", ".join(failed) or None
         sent = len(alerts)
     save_json(site / "data.json", out)
@@ -207,12 +234,18 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     return 0
 
 
-def test_notify(env=os.environ, post=http_post) -> int:
+def test_notify(env=os.environ, post=http_post, forecast=weather.fetch, today: date | None = None) -> int:
     ways = channels(env)
     if not ways:
         print("알림 경로가 없습니다. 저장소의 Secrets에 NTFY_TOPIC 또는 TELEGRAM_TOKEN과 TELEGRAM_CHAT_ID를 넣어 주세요.")
         return 1
-    failed = notify(TITLE, ["알림 테스트입니다. 이렇게 표시됩니다."], dashboard_url(env) or RESERV_URL, env, post)
+    lines = ["알림 테스트입니다. 이렇게 표시됩니다."]
+    today = today or datetime.now(KST).date()
+    fri = today + timedelta(days=(4 - today.weekday()) % 7)  # 다가오는 금요일(오늘이 금요일이면 오늘)
+    sample = weather.weekend_line(forecast(), fri)
+    if sample:
+        lines.append(f"{fri.month}/{fri.day}(금) 주말 {sample}")
+    failed = notify(TITLE, lines, dashboard_url(env) or RESERV_URL, env, post)
     if failed:
         print(f"알림 전송 실패: {', '.join(failed)}")
         return 1
