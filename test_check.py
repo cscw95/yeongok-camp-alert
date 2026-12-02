@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import check
+import setup_push
 from collector import KST, SiteError
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=KST)
@@ -198,9 +199,47 @@ def test_misc() -> None:
         eq(Path(check.__file__).with_name("collector.py").read_bytes(), original.read_bytes(), "수집 코드는 Mac 앱과 같은 파일")
 
 
+def test_setup() -> None:
+    """알림 연결 도우미. 실제 전송과 gh 실행은 가짜로 바꾼다."""
+    topic = setup_push.make_topic()
+    eq(bool(__import__("re").fullmatch(r"yeongok(-[a-hjkmnp-z2-9]{4}){3}", topic)), True, "주제 이름 꼴")
+    eq(setup_push.make_topic() != topic, True, "주제 이름은 매번 다르다")
+
+    group = {"message": {"chat": {"id": -5, "type": "group", "title": "모임"}}}
+    old = {"message": {"chat": {"id": 11, "type": "private", "first_name": "가"}}}
+    new = {"my_chat_member": {"chat": {"id": 22, "type": "private", "first_name": "나", "last_name": "다"}}}
+    eq(setup_push.pick_chat([old, new, group]), (22, "나 다"), "가장 최근의 1대1 대화를 고른다")
+    eq(setup_push.pick_chat([group, "이상한값", {}]), None, "1대1 대화가 없으면 없음")
+    eq(bool(setup_push.TOKEN_RE.match("123456789:" + "A" * 35)), True, "토큰 꼴")
+    eq(bool(setup_push.TOKEN_RE.match("yeongok-abcd")), False, "토큰이 아닌 값")
+
+    check_notify, set_secret = check.notify, setup_push.set_secret
+    sent, saved = [], []
+    try:
+        setup_push.check.notify = lambda title, lines, click, env, post=None: sent.append(env["NTFY_TOPIC"]) or []
+        setup_push.set_secret = lambda repo, name, value: saved.append((repo, name, value))
+        answers = iter(["", "n", "y", "y"])  # 구독 완료, 안 옴, 다시 보내기, 옴
+        setup_push.input = lambda prompt="": next(answers)
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = setup_push.setup_ntfy("Someone/camp")
+        eq((code, len(sent)), (0, 2), "안 왔다고 하면 다시 보낸다")
+        eq(saved, [("Someone/camp", "NTFY_TOPIC", sent[0])], "알림이 온 것을 확인한 뒤에만 저장한다")
+
+        sent.clear(); saved.clear()
+        answers = iter(["", "n", "n"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = setup_push.setup_ntfy("Someone/camp")
+        eq((code, saved), (1, []), "끝내 안 오면 저장하지 않는다")
+    finally:
+        del setup_push.input
+        setup_push.check.notify = check_notify
+        setup_push.set_secret = set_secret
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
     test_failure()
     test_misc()
+    test_setup()
     print(f"통과: {count}건 대조")
