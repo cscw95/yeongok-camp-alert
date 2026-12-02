@@ -127,6 +127,6 @@ python3 setup_push.py ntfy
 python3 test_check.py
 ```
 
-예약 사이트와 알림 서비스에 접속하지 않고 105건을 대조합니다. 화면만 따로 보려면 `docs` 폴더에 `data.json`을 두고 정적 서버로 열어 주소 끝에 `?src=data.json`을 붙입니다.
+예약 사이트와 알림 서비스에 접속하지 않고 106건을 대조합니다. 화면만 따로 보려면 `docs` 폴더에 `data.json`을 두고 정적 서버로 열어 주소 끝에 `?src=data.json`을 붙입니다.
 
 `collector.py`는 Mac 앱(`_workspace/src/collector.py`)과 같은 파일입니다. 한쪽을 고치면 다른 쪽에도 복사합니다.

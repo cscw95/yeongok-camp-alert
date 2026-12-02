@@ -309,11 +309,21 @@ def test_alert_weather() -> None:
                          "precipitation_probability_max": [69], "wind_gusts_10m_max": [6.7, float("nan")]}}
     eq(weather.parse(payload), {"2026-12-04": DAYS["2026-12-04"]}, "빠지거나 잘못된 값이 있는 날은 버린다")
     eq(weather.parse({"daily": "x"}), {}, "응답 꼴이 다르면 빈 값")
-    eq(weather.fetch(lambda url: b"<html>"), {}, "날씨를 읽지 못하면 빈 값")
+    eq(weather.fetch(lambda url: b"<html>", wait=0), {}, "날씨를 읽지 못하면 빈 값")
+
+    tried = []
 
     def down(url):
+        tried.append(url)
         raise OSError("연결 실패")
-    eq(weather.fetch(down), {}, "날씨 서버에 연결하지 못해도 빈 값")
+    eq((weather.fetch(down, wait=0), len(tried), weather.last_error), ({}, 2, "OSError"), "연결하지 못하면 한 번 더 읽어 보고 빈 값")
+
+    def flaky(url):
+        tried.append(url)
+        if len(tried) == 3:
+            raise OSError("잠깐 거절")
+        return json.dumps(payload).encode()
+    eq((weather.fetch(flaky, wait=0), weather.last_error), ({"2026-12-04": DAYS["2026-12-04"]}, None), "두 번째에 읽히면 그 값을 쓴다")
 
     site = Path(tempfile.mkdtemp())
     step(site, snap(weekend("2026-12-04", a=["A101"], b=[])))
