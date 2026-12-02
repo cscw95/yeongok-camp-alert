@@ -236,10 +236,31 @@ def test_setup() -> None:
         setup_push.set_secret = set_secret
 
 
+def test_map() -> None:
+    """배치도(docs/map.js)가 예약 사이트의 자리 이름을 빠짐없이 담고 있는지 대조한다."""
+    import re
+    docs = Path(__file__).parent / "docs"
+    text = (docs / "map.js").read_text(encoding="utf-8")
+    sites = {m[1]: (int(m[2]), int(m[3])) for m in re.finditer(r"\b([AB]\d{3}): \[(\d+), (\d+)\]", text)}
+    eq(sorted(n for n in sites if n[0] == "A"), [f"A{n}" for n in range(101, 154)], "A구역 53면이 모두 배치도에 있다")
+    eq(sorted(n for n in sites if n[0] == "B"), [f"B{n}" for n in range(201, 247)], "B구역 46면이 모두 배치도에 있다")
+    w, h = (int(re.search(rf"{k} = (\d+)", text)[1]) for k in ("SITE_W", "SITE_H"))
+    names = sorted(sites)
+    clash = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]
+             if abs(sites[a][0] - sites[b][0]) < w and abs(sites[a][1] - sites[b][1]) < h]
+    eq(clash, [], "배치도에서 자리끼리 겹치지 않는다")
+    x0, y0, vw, vh = (int(v) for v in re.search(r"all: \[(\d+), (\d+), (\d+), (\d+)\]", text).groups())
+    out = [n for n, (x, y) in sites.items() if not (x0 + w < x < x0 + vw - w and y0 + h < y < y0 + vh - h)]
+    eq(out, [], "모든 자리가 전체 보기 안에 들어온다")
+    page = (docs / "index.html").read_text(encoding="utf-8")
+    eq(f"map.js?v={check.VERSION}" in page, True, "화면이 같은 판의 배치도 파일을 읽는다")
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
     test_failure()
     test_misc()
     test_setup()
+    test_map()
     print(f"통과: {count}건 대조")

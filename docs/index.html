@@ -10,116 +10,216 @@
 <meta name="apple-mobile-web-app-title" content="연곡캠핑">
 <style>
   :root {
-    --bg: #f4f1ea; --surface: #fffdf8; --sunken: #ece7dc; --line: #ddd5c5;
-    --ink: #1f2a24; --muted: #66706a; --faint: #8d958f;
+    --bg: #f3f0e8; --surface: #fffdf8; --sunken: #ebe6da; --line: #dcd4c3;
+    --ink: #1c2621; --muted: #5d6862; --faint: #8a938d;
     --pine: #1f6b4a; --pine-soft: #dcebe1; --pine-ink: #134a32;
-    --sea: #1d5f86; --sea-soft: #dbe9f1;
-    --new: #c2570c; --new-soft: #fbe6d3; --warn: #a23b2a; --warn-soft: #f6dfda;
-    --shadow: 0 1px 2px rgba(31,42,36,.06), 0 6px 20px rgba(31,42,36,.05);
+    --a: #1d5f86; --a-soft: #d6e6f0; --a-on: #ffffff;
+    --b: #b4520e; --b-soft: #f8e2cc; --b-on: #ffffff;
+    --fresh: #1f8a57; --fresh-soft: #d9f0e2;
+    --warn: #a23b2a; --warn-soft: #f6dfda;
+    --m-ground: #f6f0df; --m-sea: #c7deeb; --m-sea-line: #9cc4da; --m-sand: #efe2c2; --m-land: #e2ead4;
+    --m-path: #faf6ea; --m-other: #d9d6c6; --m-tree: #b3cba6;
+    --shadow: 0 1px 2px rgba(28,38,33,.06), 0 8px 24px rgba(28,38,33,.06);
+    --r: 16px;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141a17; --surface: #1c2420; --sunken: #232d28; --line: #303c35;
-      --ink: #e8ede9; --muted: #a3ada6; --faint: #7d8881;
+      --bg: #121815; --surface: #1a221e; --sunken: #222b26; --line: #303b34;
+      --ink: #e8ede9; --muted: #a5afa8; --faint: #7b867f;
       --pine: #5fc091; --pine-soft: #1f3a2d; --pine-ink: #a9e2c4;
-      --sea: #6fb5dc; --sea-soft: #1c3342;
-      --new: #f2a05a; --new-soft: #40291a; --warn: #f0907f; --warn-soft: #3d2420;
-      --shadow: 0 1px 2px rgba(0,0,0,.3);
+      --a: #74b9de; --a-soft: #1b3443; --a-on: #0c1c26;
+      --b: #f0a260; --b-soft: #3f2a1b; --b-on: #2b1705;
+      --fresh: #6fd39f; --fresh-soft: #1d3a2b;
+      --warn: #f0907f; --warn-soft: #3d2420;
+      --m-ground: #232a25; --m-sea: #173442; --m-sea-line: #2a5266; --m-sand: #3a3628; --m-land: #1c2a22;
+      --m-path: #303b34; --m-other: #2c342e; --m-tree: #2e4c3a;
+      --shadow: 0 1px 2px rgba(0,0,0,.35);
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.55 "Pretendard", "Apple SD Gothic Neo", -apple-system, "Noto Sans KR", sans-serif;
-    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; word-break: keep-all;
   }
-  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  main { max-width: 1360px; margin: 0 auto; padding: 26px 22px 64px; }
   button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: var(--pine); }
   :focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+  [hidden] { display: none !important; }
 
-  header { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; }
+  /* 머리말 */
+  header { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .brand img { flex: none; filter: drop-shadow(0 2px 5px rgba(31,42,36,.18)); }
-  .eyebrow { margin: 0 0 2px; font-size: 13px; font-weight: 600; letter-spacing: .04em; color: var(--pine); }
-  h1 { margin: 0; font-size: 26px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
-  .status { display: flex; align-items: center; gap: 12px; }
-  .status p { margin: 0; text-align: right; font-size: 13px; color: var(--muted); }
-  .status strong { display: block; font-size: 14px; color: var(--ink); font-weight: 600; }
+  .brand img { flex: none; border-radius: 14px; filter: drop-shadow(0 2px 5px rgba(28,38,33,.18)); }
+  .eyebrow { margin: 0 0 2px; font-size: 13px; font-weight: 600; letter-spacing: .03em; color: var(--pine); }
+  h1 { margin: 0; font-size: 25px; line-height: 1.25; letter-spacing: -.02em; text-wrap: balance; }
+  .status { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
+  .status p { margin: 0; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+  .status strong { font-size: 14px; color: var(--ink); font-weight: 650; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fresh); align-self: center; flex: none; }
+  .status.late .dot { background: var(--warn); }
   .status .late { color: var(--warn); font-weight: 600; }
-  .btn {
-    border: 1px solid var(--line); background: var(--surface); border-radius: 9px;
-    padding: 8px 14px; font-weight: 600; font-size: 14px; white-space: nowrap;
-  }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 15px; font-weight: 650; font-size: 14px; white-space: nowrap; }
   .btn:hover { border-color: var(--pine); }
   .btn.primary { background: var(--pine); border-color: var(--pine); color: #fff; }
   @media (prefers-color-scheme: dark) { .btn.primary { color: #0e1a14; } }
   .btn:disabled { opacity: .55; cursor: default; }
+  .error { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
 
-  .error { margin: 18px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
-
-  .settings {
-    margin: 22px 0 26px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
-    background: var(--sunken); border-radius: 12px; font-size: 14px;
+  /* 주말 고르기 */
+  .section-title { margin: 26px 2px 10px; font-size: 13px; font-weight: 650; color: var(--muted); letter-spacing: .02em; }
+  .weeks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .wk {
+    text-align: left; padding: 13px 16px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface);
+    display: grid; gap: 8px; min-width: 0; transition: border-color .15s, box-shadow .15s, transform .15s;
   }
-  .settings .spacer { flex: 1; }
-  .settings a { font-size: 14px; font-weight: 600; color: var(--pine); text-decoration: none; white-space: nowrap; margin-left: 8px; }
-  .settings a:hover { text-decoration: underline; }
-  .tag { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
-  .tag.on { border-color: transparent; background: var(--pine-soft); color: var(--pine-ink); font-weight: 600; }
-  .tag.off { border-color: transparent; background: var(--new-soft); color: var(--new); font-weight: 600; }
+  .wk:hover { border-color: var(--pine); }
+  .wk[aria-pressed="true"] { border-color: var(--pine); box-shadow: 0 0 0 3px var(--pine-soft), var(--shadow); }
+  .wk-top { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .wk-date { font-size: 16px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+  .wk-when { font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+  .wk-counts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pill { display: inline-flex; align-items: baseline; gap: 5px; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.A { background: var(--a-soft); color: var(--a); }
+  .pill.B { background: var(--b-soft); color: var(--b); }
+  .pill.none { background: var(--sunken); color: var(--faint); }
+  .pill b { font-size: 15px; }
+  .wk-off { font-size: 12px; color: var(--faint); margin-left: auto; white-space: nowrap; }
+  .soon { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
+  .soon span { padding: 3px 11px; border: 1px dashed var(--line); border-radius: 999px; white-space: nowrap; }
+  .soon span b { font-weight: 650; color: var(--ink); margin-right: 6px; }
 
-  .weekend { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); margin-bottom: 18px; overflow: hidden; }
-  .weekend-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
-  .weekend-head h2 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
-  .dday { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
-  .weekend-head .spacer { flex: 1; }
-  .weekend-head a { font-size: 14px; font-weight: 600; color: var(--pine); text-decoration: none; white-space: nowrap; }
-  .weekend-head a:hover { text-decoration: underline; }
-  .zones { display: grid; grid-template-columns: 1fr 1fr; }
-  .zone { padding: 16px 20px 18px; min-width: 0; }
-  .zone + .zone { border-left: 1px solid var(--line); }
+  /* 배치도 */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+  .map-card { margin-top: 14px; padding: 18px 18px 16px; }
+  .map-head { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; justify-content: space-between; margin-bottom: 12px; }
+  .map-head h2 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
+  .map-head p { margin: 3px 0 0; font-size: 14px; color: var(--muted); }
+  .map-head p b { color: var(--ink); }
+  .map-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .map-tools a { font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+  .map-tools a:hover { text-decoration: underline; }
+  .seg { display: inline-flex; padding: 3px; background: var(--sunken); border-radius: 999px; }
+  .seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 999px; font-size: 13.5px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(28,38,33,.14); }
+  .map-wrap { overflow: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--m-ground); -webkit-overflow-scrolling: touch; }
+  #map { display: block; margin: 0 auto; -webkit-user-select: none; user-select: none; font-family: inherit; }
+  .swipe { display: none; margin: 8px 2px 0; font-size: 12.5px; color: var(--faint); }
+
+  .m-ground { fill: var(--m-ground); } .m-sea { fill: var(--m-sea); } .m-sand { fill: var(--m-sand); }
+  .m-land { fill: var(--m-land); } .m-plaza { fill: var(--m-ground); }
+  .m-wave path { fill: none; stroke: var(--m-sea-line); stroke-width: 2.2; stroke-linecap: round; }
+  .m-path path { fill: none; stroke: var(--m-path); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+  .m-pad rect { fill: var(--m-path); }
+  .m-tree path { fill: var(--m-tree); }
+  .m-block.A path { fill: var(--a-soft); } .m-block.B path { fill: var(--b-soft); } .m-block.O path { fill: var(--m-other); }
+  .m-other rect { fill: var(--surface); fill-opacity: .5; stroke: var(--faint); stroke-opacity: .55; stroke-width: 1; }
+  .m-fac text { font-size: 11.5px; font-weight: 700; fill: #fff; pointer-events: none; }
+  .m-fac .toilet circle { fill: #8a5aa6; } .m-fac .shower circle { fill: #c2475c; } .m-fac .kitchen circle { fill: #8b6b4a; }
+  .m-fac .water circle { fill: #33509c; } .m-fac .recycle circle { fill: #3a8a98; }
+  .m-fac .parking rect { fill: #e2ad12; } .m-fac .parking text { fill: #3a2c00; font-size: 13px; }
+  .m-pill rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .m-pill text { font-weight: 700; fill: var(--muted); }
+  .m-pill.zone rect { stroke: none; } .m-pill.zone text { fill: #fff; }
+  .m-pill.zone.A rect { fill: var(--a); } .m-pill.zone.A text { fill: var(--a-on); }
+  .m-pill.zone.B rect { fill: var(--b); } .m-pill.zone.B text { fill: var(--b-on); }
+  .m-text { font-size: 12.5px; font-weight: 650; fill: var(--faint); }
+  .m-text.sea { font-size: 15px; fill: var(--m-sea-line); letter-spacing: .5em; }
+  .m-text.dir { font-size: 13px; }
+
+  .site { cursor: pointer; --zc: var(--a); --zon: var(--a-on); }
+  .site[data-zone="B"] { --zc: var(--b); --zon: var(--b-on); }
+  .site .box { fill: var(--surface); fill-opacity: .82; stroke: var(--zc); stroke-opacity: .4; stroke-width: 1.1; }
+  .site text { font-size: 15px; font-weight: 700; letter-spacing: -.3px; text-anchor: middle; fill: var(--faint); pointer-events: none; }
+  .site.free .box { fill: var(--zc); fill-opacity: 1; stroke-opacity: 1; }
+  .site.free text { fill: var(--zon); }
+  .site.cert .box { stroke: var(--ink); stroke-opacity: .9; stroke-width: 1.7; stroke-dasharray: 4 2.6; }
+  .site:hover .box { stroke-opacity: 1; stroke-width: 2.2; }
+  .site.sel .box { stroke: var(--ink); stroke-opacity: 1; stroke-width: 3.2; stroke-dasharray: none; }
+  .site .halo { display: none; fill: none; stroke: var(--fresh); stroke-width: 3.2; }
+  .site.fresh .halo { display: block; animation: halo 1.7s ease-in-out infinite; }
+  @keyframes halo { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .site.fresh .halo { animation: none; } .wk { transition: none; } }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 2px 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+  .legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .legend i { width: 22px; height: 14px; border-radius: 4px; flex: none; border: 1.2px solid transparent; }
+  .legend .la { background: var(--a); } .legend .lb { background: var(--b); }
+  .legend .ln { background: var(--surface); border-color: var(--line); }
+  .legend .lf { background: transparent; border: 2.4px solid var(--fresh); }
+  .legend .lc { background: transparent; border: 1.6px dashed var(--ink); }
+  .legend .lo { background: var(--m-other); }
+  .legend .fac { width: 16px; height: 16px; border-radius: 50%; color: #fff; font-style: normal; font-size: 10px; font-weight: 700; display: inline-grid; place-items: center; border: 0; }
+  .legend .sep { flex-basis: 100%; height: 0; }
+
+  .pick { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; min-height: 48px; }
+  .pick.empty { color: var(--muted); }
+  .pick-name { font-size: 18px; font-weight: 750; letter-spacing: -.01em; }
+  .pick-name.A { color: var(--a); } .pick-name.B { color: var(--b); }
+  .pick .spacer { flex: 1; }
+  .pick a { font-weight: 650; text-decoration: none; white-space: nowrap; }
+  .pick a:hover { text-decoration: underline; }
+  .pick-weeks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .mini { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 650; white-space: nowrap; }
+  .mini.yes { border-color: transparent; background: var(--pine-soft); color: var(--pine-ink); }
+  .mini.no { color: var(--faint); font-weight: 500; }
+  .mini[aria-current="true"] { box-shadow: 0 0 0 2px var(--pine); }
+  .tag { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); white-space: nowrap; }
+  .tag.on { border-color: transparent; background: var(--pine-soft); color: var(--pine-ink); font-weight: 650; }
+  .tag.off { border-color: transparent; background: var(--warn-soft); color: var(--warn); font-weight: 650; }
+  .tag.fresh { border-color: transparent; background: var(--fresh-soft); color: var(--fresh); font-weight: 650; }
+
+  /* 구역별 자리 목록 */
+  .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .zone { padding: 16px 18px 18px; min-width: 0; border-top: 4px solid var(--zc); --zc: var(--a); --zs: var(--a-soft); }
+  .zone[data-z="B"] { --zc: var(--b); --zs: var(--b-soft); }
   .zone-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  .zone-name { font-weight: 700; font-size: 14px; }
-  .zone-name span { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .zone-name { font-weight: 750; font-size: 16px; }
+  .zone-name span { font-weight: 500; font-size: 14px; color: var(--muted); margin-left: 6px; }
   .zone-price { font-size: 13px; color: var(--muted); white-space: nowrap; }
-  .count { margin: 6px 0 2px; font-size: 15px; color: var(--muted); }
-  .count b { font-size: 34px; line-height: 1.1; font-weight: 750; letter-spacing: -.03em; color: var(--pine); margin-right: 3px; }
-  .zone[data-z="B"] .count b { color: var(--sea); }
+  .count { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+  .count b { font-size: 34px; line-height: 1.15; font-weight: 750; letter-spacing: -.03em; color: var(--zc); margin-right: 3px; }
   .zone.none .count b { color: var(--faint); }
   .nights { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .chips li { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 7px; background: var(--pine-soft); color: var(--pine-ink); }
-  .zone[data-z="B"] .chips li { background: var(--sea-soft); color: var(--sea); }
-  .chips li.fresh, .zone[data-z="B"] .chips li.fresh { background: var(--new-soft); color: var(--new); box-shadow: inset 0 0 0 1px var(--new); }
-  .chips li.cert { border: 1px dashed currentColor; background: transparent; }
-  .chips li small { font-weight: 500; margin-left: 4px; opacity: .85; }
+  .chip { border: 1.5px solid transparent; font-size: 13px; font-weight: 650; padding: 3px 9px; border-radius: 8px; background: var(--zs); color: var(--zc); white-space: nowrap; }
+  .chip:hover { border-color: var(--zc); }
+  .chip.sel { background: var(--zc); color: var(--surface); }
+  .chip.fresh { border-color: var(--fresh); box-shadow: 0 0 0 2px var(--fresh-soft); }
+  .chip.cert { border-style: dashed; border-color: currentColor; }
+  .chip small { font-weight: 500; margin-left: 4px; opacity: .85; }
   .zone-note { margin: 10px 0 0; font-size: 13px; color: var(--faint); }
 
-  .waiting { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 14px 20px; border: 1px dashed var(--line); border-radius: 14px; margin-bottom: 12px; color: var(--muted); }
-  .waiting strong { color: var(--ink); font-size: 16px; }
-
-  h3 { margin: 34px 0 10px; font-size: 16px; }
-  .log { margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .log li { display: grid; grid-template-columns: 96px 150px 1fr; gap: 12px; padding: 9px 16px; font-size: 14px; border-top: 1px solid var(--line); }
+  /* 변경 기록과 알림 설정 */
+  .bottom { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 14px; margin-top: 28px; align-items: start; }
+  h3 { margin: 0 0 10px 2px; font-size: 16px; }
+  .log { margin: 0; padding: 0; list-style: none; overflow: hidden; }
+  .log li { display: grid; grid-template-columns: 92px 150px 1fr; gap: 12px; padding: 9px 16px; font-size: 14px; border-top: 1px solid var(--line); }
   .log li:first-child { border-top: 0; }
   .log time { color: var(--faint); }
-  .log .wk { color: var(--muted); }
-  .log .add { color: var(--new); font-weight: 600; }
+  .log .wkl { color: var(--muted); }
+  .log .add { color: var(--fresh); font-weight: 650; }
   .log .gone { color: var(--muted); }
   .empty { padding: 22px 16px; color: var(--faint); font-size: 14px; text-align: center; }
-  footer { margin-top: 28px; font-size: 12.5px; color: var(--faint); }
+  .settings { padding: 16px 18px; display: grid; gap: 10px; font-size: 14px; }
+  .settings .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .settings .links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .settings a { font-weight: 650; text-decoration: none; white-space: nowrap; }
+  .settings a:hover { text-decoration: underline; }
+  footer { margin-top: 26px; font-size: 12.5px; color: var(--faint); }
   footer a { color: inherit; }
 
-  @media (max-width: 720px) {
-    main { padding: 20px 14px 48px; }
-    h1 { font-size: 21px; }
+  @media (max-width: 760px) {
+    main { padding: 18px 12px 48px; }
+    h1 { font-size: 20px; }
     .brand img { width: 46px; height: 46px; }
     .status { width: 100%; justify-content: space-between; }
-    .zones { grid-template-columns: 1fr; }
-    .zone + .zone { border-left: 0; border-top: 1px solid var(--line); }
-    .status p { text-align: left; }
-    .settings .spacer { flex-basis: 100%; height: 0; }
-    .settings a { margin-left: 0; margin-right: 12px; }
+    .weeks { display: flex; overflow-x: auto; padding: 4px 4px 8px; margin: 0 -4px; scroll-snap-type: x proximity; }
+    .wk { flex: 0 0 236px; scroll-snap-align: start; }
+    .map-card { padding: 14px 12px; }
+    .swipe { display: block; }
+    .zones, .bottom { grid-template-columns: 1fr; }
     .log li { grid-template-columns: 1fr; gap: 0; }
   }
 </style>
@@ -134,35 +234,84 @@
         <h1>연곡솔향기 캠핑장 A, B구역 연박 빈자리</h1>
       </div>
     </div>
-    <div class="status">
-      <p><strong id="checked">불러오는 중…</strong><span id="next"></span></p>
+    <div class="status" id="status">
+      <p><span class="dot"></span><strong id="checked">불러오는 중…</strong><span id="next"></span></p>
       <button class="btn primary" id="refresh">새로 고침</button>
     </div>
   </header>
 
   <div class="error" id="error" hidden></div>
 
-  <section class="settings" aria-label="알림 설정" id="settings" hidden>
-    <span class="tag" id="pushTag"></span>
-    <span class="tag" id="modeTag"></span>
-    <span class="tag">약 5분마다 자동 확인</span>
-    <span class="spacer"></span>
-    <a id="editLink" target="_blank" rel="noopener" hidden>설정 바꾸기 ↗</a>
-    <a id="runLink" target="_blank" rel="noopener" hidden>지금 확인 실행 ↗</a>
+  <p class="section-title" id="weeksTitle" hidden>주말을 누르면 그 주말에 비어 있는 자리가 배치도에 표시됩니다</p>
+  <section class="weeks" id="weeks" aria-live="polite"></section>
+  <p class="soon" id="soon" hidden></p>
+
+  <section class="card map-card" id="mapCard" hidden>
+    <div class="map-head">
+      <div>
+        <h2 id="mapTitle"></h2>
+        <p id="mapSub"></p>
+      </div>
+      <div class="map-tools">
+        <div class="seg" role="group" aria-label="배치도 보기 범위">
+          <button data-view="all" aria-pressed="true">전체</button>
+          <button data-view="A" aria-pressed="false">A구역</button>
+          <button data-view="B" aria-pressed="false">B구역</button>
+        </div>
+        <a id="reserveLink" target="_blank" rel="noopener">예약 페이지 열기 ↗</a>
+      </div>
+    </div>
+    <div class="map-wrap" id="mapWrap"><svg id="map" role="img" aria-label="연곡솔향기 캠핑장 배치도"></svg></div>
+    <p class="swipe">배치도를 옆으로 밀면 나머지 부분이 보입니다.</p>
+    <ul class="legend" aria-label="배치도 범례">
+      <li><i class="la"></i>A구역 연박 가능</li>
+      <li><i class="lb"></i>B구역 연박 가능</li>
+      <li><i class="ln"></i>연박 불가</li>
+      <li><i class="lf"></i>최근 30분 안에 새로 나온 자리</li>
+      <li><i class="lc"></i>인증 필요</li>
+      <li><i class="lo"></i>확인하지 않는 구역</li>
+      <li class="sep"></li>
+      <li><i class="fac" style="background:#8a5aa6">화</i>화장실</li>
+      <li><i class="fac" style="background:#c2475c">샤</i>샤워장</li>
+      <li><i class="fac" style="background:#8b6b4a">취</i>취사장</li>
+      <li><i class="fac" style="background:#33509c">물</i>음수대</li>
+      <li><i class="fac" style="background:#3a8a98">분</i>분리수거장</li>
+      <li><i class="fac" style="background:#e2ad12;color:#3a2c00;border-radius:4px">P</i>주차장</li>
+    </ul>
+    <div class="pick empty" id="pick">배치도의 자리를 누르면 주말별 연박 가능 여부를 볼 수 있습니다.</div>
   </section>
 
-  <section id="weekends" aria-live="polite"></section>
+  <section class="zones" id="zones"></section>
 
-  <h3>변경 기록</h3>
-  <ul class="log" id="log"></ul>
+  <section class="bottom" id="bottom" hidden>
+    <div>
+      <h3>변경 기록</h3>
+      <ul class="log card" id="log"></ul>
+    </div>
+    <div>
+      <h3>알림 설정</h3>
+      <div class="settings card">
+        <div class="tags">
+          <span class="tag" id="pushTag"></span>
+          <span class="tag" id="modeTag"></span>
+          <span class="tag">약 5분마다 자동 확인</span>
+        </div>
+        <div class="links">
+          <a id="editLink" target="_blank" rel="noopener" hidden>설정 바꾸기 ↗</a>
+          <a id="runLink" target="_blank" rel="noopener" hidden>지금 확인 실행 ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <footer>
     자료 출처는 강릉관광개발공사 <a href="https://camping.gtdc.or.kr/pub/reserv.do" target="_blank" rel="noopener">연곡해변캠핑장 온라인예약</a>이며,
-    예약은 해당 사이트에서 직접 진행해야 합니다. 주황색 칩은 최근 30분 안에 새로 나온 자리입니다.
+    예약은 해당 사이트에서 직접 진행해야 합니다. 배치도는 캠핑장 안내도를 참고해 새로 그린 약도여서 실제 위치와 조금 다를 수 있습니다.
     확인은 GitHub에서 약 5분마다 돕니다.
   </footer>
 </main>
 
+<script src="map.js?v=cloud-1.3.0"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const FRESH_MS = 30 * 60 * 1000;
@@ -170,21 +319,29 @@ const LATE_MIN = 20;       // 마지막 확인이 이보다 오래되면 늦어�
 const RELOAD_MS = 120000;  // 화면이 열려 있는 동안 결과를 다시 읽는 간격
 const BRANCH = 'data';
 let data = null, lastLoad = 0;
+let selWeek = decodeURIComponent(location.hash.slice(1)) || null;  // 고른 주말(금요일 날짜)
+let selSite = null;                                                 // 고른 자리 이름
+const map = window.CampMap ? CampMap.build($('map'), $('mapWrap')) : null;
 
 const el = (tag, attrs = {}, ...kids) => {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') node.className = v; else if (k === 'text') node.textContent = v;
+    else if (k === 'onclick') node.addEventListener('click', v);
     else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
   }
   for (const kid of kids.flat()) if (kid != null) node.append(kid);
   return node;
 };
+// 빈 값(null)을 빼고 자식을 바꿔 넣는다
+const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter((k) => k != null));
 const won = (n) => n.toLocaleString('ko-KR') + '원';
 const KST = { timeZone: 'Asia/Seoul' };
 const hm = (iso) => new Date(iso).toLocaleTimeString('ko-KR', { ...KST, hour: '2-digit', minute: '2-digit', hour12: false });
 const md = (iso) => new Date(iso).toLocaleDateString('ko-KR', { ...KST, month: 'numeric', day: 'numeric' }).replace(/\.\s*/g, '/').replace(/\/$/, '');
 const todayKST = () => new Date().toLocaleDateString('sv-SE', KST);  // YYYY-MM-DD
+const shortDay = (w) => w.label.split('(')[0];                        // 12/4
+const reserveUrl = (w) => `https://camping.gtdc.or.kr/pub/reserv.do?tmonth=${encodeURIComponent(w.month)}`;
 
 // 이 페이지가 올라간 저장소. 주소가 '계정.github.io/저장소/' 꼴일 때만 알 수 있다.
 function repoSlug() {
@@ -227,6 +384,108 @@ function freshSet(events) {
   return set;
 }
 
+const weekends = () => (data && data.snapshot ? data.snapshot.weekends : []);
+const openWeeks = () => weekends().filter((w) => w.status === 'open');
+const config = () => ({ notify: true, mode: 'any', muted: [], ...((data && data.config) || {}) });
+const siteIn = (w, name) => { const z = w.zones[name[0]]; return z ? z.sites.find((s) => s.name === name) : null; };
+const total = (w) => Object.values(w.zones).reduce((n, z) => n + z.sites.length, 0);
+
+// 처음 보여 줄 주말: 알림을 끄지 않았고 자리가 있는 가장 가까운 주말
+function defaultWeek() {
+  const open = openWeeks(), muted = config().muted;
+  const pick = open.find((w) => !muted.includes(w.key) && total(w)) || open.find((w) => !muted.includes(w.key)) || open[0];
+  return pick ? pick.key : null;
+}
+
+function chooseWeek(key) {
+  selWeek = key;
+  history.replaceState(null, '', '#' + key);
+  render();
+}
+
+function chooseSite(name, { fromList = false } = {}) {
+  selSite = selSite === name && !fromList ? null : name;
+  if (selSite && map) {
+    if (!map.inView(name)) setView(name[0], name);
+    else map.focus(name);
+    if (fromList) $('mapCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  renderMap(); renderZones();
+}
+
+function setView(name, focusSite) {
+  if (!map) return;
+  map.setView(name, { focus: focusSite ? CampMap.SITES[focusSite][0] : null });
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(b.dataset.view === name));
+}
+
+function renderWeeks() {
+  const cfg = config(), today = new Date(todayKST() + 'T00:00:00');
+  $('weeksTitle').hidden = !weekends().length;
+  const waiting = weekends().filter((w) => w.status !== 'open');
+  $('soon').hidden = !waiting.length;
+  $('soon').replaceChildren('아직 예약 전', ...waiting.map((w) => el('span', {}, el('b', { text: w.label }), w.note || '오픈 전')));
+  $('weeks').replaceChildren(...openWeeks().map((w) => {
+    const days = Math.round((new Date(w.fri + 'T00:00:00') - today) / 864e5);
+    return el('button', { class: 'wk', 'aria-pressed': String(w.key === selWeek), onclick: () => chooseWeek(w.key) },
+      el('div', { class: 'wk-top' },
+        el('span', { class: 'wk-date', text: w.label }),
+        el('span', { class: 'wk-when', text: days === 0 ? '오늘 체크인' : days < 0 ? '진행 중' : `${days}일 뒤` })),
+      el('div', { class: 'wk-counts' },
+        Object.entries(w.zones).map(([letter, z]) =>
+          el('span', { class: `pill ${z.sites.length ? letter : 'none'}` }, `${letter} `, el('b', { text: String(z.sites.length) }), '면')),
+        cfg.muted.includes(w.key) ? el('span', { class: 'wk-off', title: 'config.json의 muted에 들어 있는 주말입니다.', text: '알림 꺼 둠' }) : null));
+  }));
+  // 좁은 화면에서는 주말 카드를 옆으로 밀어서 보므로, 고른 주말이 보이는 자리로 옮긴다
+  const box = $('weeks'), on = box.querySelector('[aria-pressed="true"]');
+  if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+}
+
+function renderMap() {
+  const w = openWeeks().find((x) => x.key === selWeek);
+  $('mapCard').hidden = !w || !map;
+  if (!w || !map) return;
+  const fresh = freshSet(data.events || []);
+  const counts = Object.entries(w.zones).map(([letter, z]) => `${letter}구역 ${z.sites.length}면`).join(', ');
+  $('mapTitle').textContent = `${w.label} 배치도`;
+  $('mapSub').replaceChildren('2박을 이어서 예약할 수 있는 자리 ', el('b', { text: `${total(w)}면` }), ` (${counts})`);
+  $('reserveLink').href = reserveUrl(w);
+  for (const [name, g] of map.sites) {
+    const s = siteIn(w, name);
+    g.setAttribute('class', ['site', s && 'free', s && s.cert && 'cert', fresh.has(`${w.key}|${name[0]}|${name}`) && 'fresh', name === selSite && 'sel'].filter(Boolean).join(' '));
+    g.querySelector('title').textContent = `${name} ${s ? '연박 가능' : '연박 불가'}`;
+  }
+  renderPick(w, fresh);
+}
+
+function renderPick(w, fresh) {
+  const pick = $('pick');
+  if (!selSite || !CampMap.SITES[selSite]) {
+    pick.className = 'pick empty';
+    pick.replaceChildren('배치도의 자리를 누르면 주말별 연박 가능 여부를 볼 수 있습니다.');
+    return;
+  }
+  const letter = selSite[0], s = siteIn(w, selSite);
+  const zone = (data.snapshot.zones || {})[letter] || {};
+  const type = (zone.title || '').split('-')[1] || '';
+  pick.className = 'pick';
+  fill(pick,
+    el('span', { class: `pick-name ${letter}`, text: selSite }),
+    el('span', { text: `${letter}구역 ${type}`.trim() }),
+    s ? el('span', { class: 'tag on', text: `${shortDay(w)} 주말 연박 가능` }) : el('span', { class: 'tag', text: `${shortDay(w)} 주말 연박 불가` }),
+    s && fresh.has(`${w.key}|${letter}|${selSite}`) ? el('span', { class: 'tag fresh', text: '새로 나옴' }) : null,
+    s && s.cert ? el('span', { class: 'tag', title: '예약 사이트에 인증 필요로 표시된 자리', text: '인증 필요' }) : null,
+    s && s.price ? el('span', { text: `2박 ${won(s.price)}` }) : null,
+    el('span', { class: 'pick-weeks' }, '주말별',
+      openWeeks().map((x) => {
+        const ok = !!siteIn(x, selSite);
+        return el('button', { class: `mini ${ok ? 'yes' : 'no'}`, 'aria-current': String(x.key === w.key), onclick: () => chooseWeek(x.key),
+          text: `${shortDay(x)} ${ok ? '가능' : '불가'}` });
+      })),
+    el('span', { class: 'spacer' }),
+    s ? el('a', { href: reserveUrl(w), target: '_blank', rel: 'noopener', text: '예약 페이지 열기 ↗' }) : null);
+}
+
 function zoneCard(w, letter, z, fresh) {
   const n = z.sites.length;
   const prices = z.sites.map((s) => s.price).filter(Boolean);
@@ -234,7 +493,7 @@ function zoneCard(w, letter, z, fresh) {
   const varied = prices.length && Math.max(...prices) !== min;
   const type = z.title.split('-')[1] || '';
   const nights = z.fri_free == null ? '' : `하루씩은 금 ${z.fri_free}면, 토 ${z.sat_free}면 남음 (전체 ${z.total}면)`;
-  return el('div', { class: 'zone' + (n ? '' : ' none'), 'data-z': letter },
+  return el('article', { class: 'zone card' + (n ? '' : ' none'), 'data-z': letter },
     el('div', { class: 'zone-top' },
       el('div', { class: 'zone-name', text: `${letter}구역` }, el('span', { text: type })),
       min ? el('div', { class: 'zone-price', text: `2박 ${won(min)}${varied ? '부터' : ''}` }) : null),
@@ -242,55 +501,47 @@ function zoneCard(w, letter, z, fresh) {
     el('p', { class: 'nights', text: nights }),
     n ? el('ul', { class: 'chips' }, z.sites.map((s) => {
       const isNew = fresh.has(`${w.key}|${letter}|${s.name}`);
-      return el('li', { class: [isNew && 'fresh', s.cert && 'cert'].filter(Boolean).join(' '), title: s.cert ? '예약 사이트에 인증 필요로 표시된 자리' : null, text: s.name },
-        s.cert ? el('small', { text: '인증 필요' }) : null, isNew ? el('small', { text: '새로 나옴' }) : null);
+      return el('li', {}, el('button', {
+        class: ['chip', isNew && 'fresh', s.cert && 'cert', s.name === selSite && 'sel'].filter(Boolean).join(' '),
+        title: s.cert ? '예약 사이트에 인증 필요로 표시된 자리' : '배치도에서 위치 보기',
+        onclick: () => chooseSite(s.name, { fromList: true }), text: s.name },
+        s.cert ? el('small', { text: '인증 필요' }) : null, isNew ? el('small', { text: '새로 나옴' }) : null));
     })) : null,
     z.note ? el('p', { class: 'zone-note', text: `조회 안내: ${z.note}` }) : null);
+}
+
+function renderZones() {
+  const w = openWeeks().find((x) => x.key === selWeek);
+  if (!w) { $('zones').replaceChildren(); return; }
+  const fresh = freshSet(data.events || []);
+  $('zones').replaceChildren(...Object.entries(w.zones).map(([letter, z]) => zoneCard(w, letter, z, fresh)));
 }
 
 function render() {
   const { snapshot, last_error } = data;
   const events = (data.events || []).slice().reverse();
-  const config = { notify: true, mode: 'any', muted: [], ...(data.config || {}) };
-  const push = data.push || [];
+  const cfg = config(), push = data.push || [];
 
   const errs = [];
   if (last_error) errs.push(`${hm(last_error.ts)} 확인 실패: ${last_error.message} (이전 결과를 표시 중)`);
   if (data.push_error) errs.push(`휴대폰 알림 전송 실패: ${data.push_error}`);
+  if (!snapshot) errs.push('아직 확인에 성공한 적이 없습니다.');
   $('error').hidden = !errs.length;
   $('error').textContent = errs.join(' / ');
 
-  $('settings').hidden = false;
+  if (!openWeeks().some((w) => w.key === selWeek)) selWeek = defaultWeek();
+  renderWeeks(); renderMap(); renderZones();
+
+  $('bottom').hidden = false;
   const pushTag = $('pushTag');
   if (!push.length) { pushTag.className = 'tag off'; pushTag.textContent = '휴대폰 알림 미연결'; pushTag.title = '저장소 Secrets에 NTFY_TOPIC 등을 넣으면 휴대폰으로 알림을 보냅니다.'; }
-  else if (!config.notify) { pushTag.className = 'tag off'; pushTag.textContent = '휴대폰 알림 꺼짐'; pushTag.title = ''; }
+  else if (!cfg.notify) { pushTag.className = 'tag off'; pushTag.textContent = '휴대폰 알림 꺼짐'; pushTag.title = ''; }
   else { pushTag.className = 'tag on'; pushTag.textContent = `휴대폰 알림 켜짐 (${push.join(', ')})`; pushTag.title = ''; }
-  $('modeTag').textContent = config.mode === 'zero' ? '알림 기준: 마감이던 구역에 자리가 날 때' : '알림 기준: 새 자리가 나올 때마다';
+  $('modeTag').textContent = cfg.mode === 'zero' ? '알림 기준: 마감이던 구역에 자리가 날 때' : '알림 기준: 새 자리가 나올 때마다';
   if (REPO) {
     $('editLink').href = `https://github.com/${REPO}/edit/main/config.json`;
     $('runLink').href = `https://github.com/${REPO}/actions/workflows/check.yml`;
     $('editLink').hidden = $('runLink').hidden = false;
-  }
-
-  const box = $('weekends');
-  if (!snapshot) { box.replaceChildren(el('p', { class: 'empty', text: '아직 확인에 성공한 적이 없습니다.' })); }
-  else {
-    const fresh = freshSet(events);
-    const today = new Date(todayKST() + 'T00:00:00');
-    box.replaceChildren(...snapshot.weekends.map((w) => {
-      if (w.status !== 'open')
-        return el('div', { class: 'waiting' }, el('strong', { text: w.label }), el('span', { text: `아직 예약 전: ${w.note}` }));
-      const days = Math.round((new Date(w.fri + 'T00:00:00') - today) / 864e5);
-      const muted = config.muted.includes(w.key);
-      return el('article', { class: 'weekend' },
-        el('div', { class: 'weekend-head' },
-          el('h2', { text: w.label }),
-          el('span', { class: 'dday', text: days === 0 ? '오늘 체크인' : days < 0 ? '진행 중' : `${days}일 뒤` }),
-          muted ? el('span', { class: 'tag', title: 'config.json의 muted에 들어 있는 주말입니다.', text: '이 주말 알림 꺼 둠' }) : null,
-          el('span', { class: 'spacer' }),
-          el('a', { href: `https://camping.gtdc.or.kr/pub/reserv.do?tmonth=${encodeURIComponent(w.month)}`, target: '_blank', rel: 'noopener', text: '예약 페이지 열기 ↗' })),
-        el('div', { class: 'zones' }, Object.entries(w.zones).map(([letter, z]) => zoneCard(w, letter, z, fresh))));
-    }));
   }
 
   const log = $('log');
@@ -300,7 +551,7 @@ function render() {
     const text = e.type === 'add' ? `${e.zone}구역 새로 나옴: ${names}`
       : e.type === 'gone' ? `${e.zone}구역 마감: ${names}`
       : `${e.zone}구역 예약 오픈, 연박 가능 ${e.sites.length}면`;
-    return el('li', {}, el('time', { text: `${md(e.ts)} ${hm(e.ts)}` }), el('span', { class: 'wk', text: e.label }),
+    return el('li', {}, el('time', { text: `${md(e.ts)} ${hm(e.ts)}` }), el('span', { class: 'wkl', text: e.label }),
       el('span', { class: e.type === 'gone' ? 'gone' : 'add', text }));
   }));
   tick();
@@ -311,18 +562,30 @@ function tick() {
   const at = data.checked_at;
   if (!at) { $('checked').textContent = '확인 대기'; $('next').textContent = ''; return; }
   const min = Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000));
+  const late = min >= LATE_MIN;
   $('checked').textContent = `${hm(at)} 확인`;
+  $('status').classList.toggle('late', late);
   const next = $('next');
-  next.className = min >= LATE_MIN ? 'late' : '';
+  next.className = late ? 'late' : '';
   const ago = min < 1 ? '방금 전' : min < 60 ? `${min}분 전` : `${Math.floor(min / 60)}시간 ${min % 60}분 전`;
-  next.textContent = min >= LATE_MIN ? `${ago}, 확인이 늦어지고 있음` : ago;
+  next.textContent = late ? `${ago}, 확인이 늦어지고 있음` : ago;
 }
 
+let first = true;
 async function load() {
   lastLoad = Date.now();
   try {
     data = await fetchData();
     render();
+    if (first && map) {
+      first = false;
+      map.fit();
+      // 좁은 화면에서는 자리가 있는 구역부터 크게 보여 준다
+      if ($('mapWrap').clientWidth < 700) {
+        const w = openWeeks().find((x) => x.key === selWeek);
+        setView(w && !w.zones.A?.sites.length && w.zones.B?.sites.length ? 'B' : 'A');
+      }
+    }
   } catch (e) {
     if (data) return;  // 이미 보여 주는 결과가 있으면 그대로 둔다
     $('checked').textContent = '결과 없음';
@@ -337,6 +600,11 @@ $('refresh').addEventListener('click', async () => {
   $('refresh').disabled = true;
   await load();
   setTimeout(() => ($('refresh').disabled = false), 3000);
+});
+for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => setView(b.dataset.view));
+$('map').addEventListener('click', (e) => {
+  const g = e.target.closest('.site');
+  if (g) chooseSite(g.dataset.name);
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - lastLoad > 20000) load();
