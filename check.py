@@ -20,7 +20,7 @@ from pathlib import Path
 
 from collector import KST, SiteError, collect
 
-VERSION = "cloud-1.3.0"
+VERSION = "cloud-1.3.1"
 ZONES = ("A", "B")
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}

@@ -103,7 +103,7 @@
 
   const VIEWS = { all: [205, 118, 1740, 560], A: [968, 158, 842, 396], B: [278, 172, 856, 502] };
   // 화면이 좁아도 자리 번호가 읽히는 최소 배율(이보다 작아지면 옆으로 밀어서 본다)
-  const MIN_SCALE = { all: 0.56, A: 0.7, B: 0.7 };
+  const MIN_SCALE = { all: 0.56, A: 0.9, B: 0.9 };
   const MAX_HEIGHT = 620;
 
   const NS = 'http://www.w3.org/2000/svg';
@@ -219,8 +219,23 @@
     if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap); else addEventListener('resize', fit);
     fit();
 
+    // 화면의 한 점에서 가장 가까운 자리(손가락으로 누를 때 조금 빗나가도 잡히게 한다)
+    function nearest(clientX, clientY, reach = 30) {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return null;
+      const pt = svg.createSVGPoint();
+      pt.x = clientX; pt.y = clientY;
+      const p = pt.matrixTransform(ctm.inverse());
+      let best = null, bestD = reach;
+      for (const [name, [x, y]] of Object.entries(SITES)) {
+        const d = Math.hypot((x - p.x) * 0.8, y - p.y);  // 자리가 가로로 길어서 가로 거리를 조금 덜 친다
+        if (d < bestD) { best = name; bestD = d; }
+      }
+      return best;
+    }
+
     return {
-      sites, setView, fit, scale,
+      sites, setView, fit, scale, nearest,
       get view() { return view; },
       inView: (name) => { const [x, y] = SITES[name], [vx, vy, vw, vh] = box(); return x > vx && x < vx + vw && y > vy && y < vy + vh; },
       focus: (name) => centerOn(SITES[name][0]),
