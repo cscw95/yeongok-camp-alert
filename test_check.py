@@ -16,7 +16,8 @@ import weather
 from collector import KST, SiteError
 
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=KST)
-ENV = {"GITHUB_REPOSITORY": "Someone/camp", "NTFY_TOPIC": "topic-x", "TELEGRAM_TOKEN": "tok", "TELEGRAM_CHAT_ID": "42"}
+TOKEN = "123456789:" + "tok" * 12  # 실제 토큰과 같은 꼴의 가짜 값
+ENV = {"GITHUB_REPOSITORY": "Someone/camp", "NTFY_TOPIC": "topic-x", "TELEGRAM_TOKEN": TOKEN, "TELEGRAM_CHAT_ID": "42"}
 count = 0
 
 
@@ -92,7 +93,7 @@ def test_flow() -> None:
     eq(ntfy["message"], "12/4(금) A구역 빈자리 A102\n12/4(금) B구역 빈자리 B201", "알림 본문은 한 줄에 한 건")
     eq(ntfy["click"], "https://camping.gtdc.or.kr/pub/reserv.do?tmonth=202612", "누르면 예약 페이지")
     eq(ntfy["actions"][0]["url"], "https://someone.github.io/camp/", "대시보드 단추")
-    eq("bottok/sendMessage" in post.calls[1][0], True, "텔레그램 주소")
+    eq(f"bot{TOKEN}/sendMessage" in post.calls[1][0], True, "텔레그램 주소")
     eq(b"chat_id=42" in post.calls[1][1], True, "텔레그램 받는 사람")
 
     code, d, post = step(site, snap(weekend("2026-12-04", a=["A102"], b=["B201"])))
@@ -143,7 +144,7 @@ def test_config() -> None:
     _, d, post = step(site, more, post=Post(fail="ntfy.sh"))
     eq(d["push_error"], "ntfy: OSError", "전송 실패는 경로 이름과 이유만 남긴다")
     eq(len(post.calls), 2, "한 경로가 실패해도 다른 경로로 보낸다")
-    eq("tok" in json.dumps(d) or "topic-x" in json.dumps(d), False, "공개되는 파일에 토큰과 주제를 쓰지 않는다")
+    eq("toktok" in json.dumps(d) or "topic-x" in json.dumps(d), False, "공개되는 파일에 토큰과 주제를 쓰지 않는다")
 
     cfg = Path(tempfile.mkdtemp()) / "config.json"
     eq(check.load_config(cfg), check.DEFAULT_CONFIG, "설정 파일이 없으면 기본값")
@@ -351,6 +352,89 @@ def test_alert_weather() -> None:
         int(re.search(r"const DAYS = (\d+)", js)[1])), (True, True, weather.DAYS), "강풍 기준과 예보 일수가 같다")
 
 
+def test_hardening() -> None:
+    """보안 점검(2026-12-03)에서 나온 세 가지: 형식이 다른 응답, 알림 전송 예외, 토큰 꼴."""
+    import collector
+    import http.client
+
+    # 자리 이름은 화면, 변경 기록, 알림 문구에 그대로 쓰이므로 수집 단계에서 확인한다
+    eq(collector.site_name("A103"), "A103", "보통 이름은 그대로")
+    eq(collector.site_name("  A1\x0003\n지금 예약 " + "가" * 50), ("A1 03 지금 예약 " + "가" * 50)[:20], "제어 문자를 빼고 길이를 줄인다")
+    for bad in ({"x": 1}, 103, None, ["A103"], "", " \n"):
+        try:
+            collector.site_name(bad)
+            eq("통과", "SiteError", f"글자가 아니거나 빈 이름은 수집 실패로 본다: {bad!r}")
+        except SiteError:
+            eq(True, True, "수집 실패")
+
+    # 수집기를 거치지 않고 이상한 값이 들어와도 조용히 죽지 않고 실패로 기록한다
+    site = Path(tempfile.mkdtemp())
+    step(site, snap(weekend("2026-12-04", a=["A101"], b=[])))
+    odd = snap(weekend("2026-12-04", a=["A101"], b=[]), weekend("2026-12-11", a=[{"x": 1}], b=[]))
+    code, d, post = step(site, odd)
+    eq((code, d["fail_streak"], d["last_error"]["message"]), (1, 1, "처리 오류: TypeError"), "비교 단계가 죽으면 실패로 기록한다")
+    eq((d["known"], len(post.calls)), ({"2026-12-04|A": ["A101"], "2026-12-04|B": []}, 0), "실패한 회차의 값은 저장하지 않는다")
+    code, d, _ = step(site, snap(weekend("2026-12-04", a=["A101"], b=[])))
+    eq((code, d["fail_streak"], d["last_error"]), (0, 0, None), "다음 정상 응답에서 회복한다")
+
+    # 이미 저장된 잘못된 값에서도 회복한다
+    d["known"]["2026-12-11|A"] = [{"x": 1}]
+    d["known"]["2026-12-11|B"] = "글자"
+    d["known"][""] = ["A1"]
+    (site / "data.json").write_text(json.dumps(d), "utf-8")
+    code, d, post = step(site, snap(weekend("2026-12-04", a=["A101"], b=[]), weekend("2026-12-11", a=["A105"], b=[])))
+    eq((code, d["known"]["2026-12-11|A"], d["last_error"]), (0, ["A105"], None), "저장된 값이 잘못돼 있으면 버리고 다시 시작한다")
+
+    # 알림 전송: 어떤 예외가 나도 실행이 죽지 않고, 주소와 토큰이 문구에 남지 않는다
+    class Raise:
+        def __init__(self, exc):
+            self.exc, self.calls = exc, []
+
+        def __call__(self, url, body, headers):
+            self.calls.append(url)
+            if "telegram" in url:
+                raise self.exc
+
+    for exc in (http.client.InvalidURL(f"URL can't contain control characters. '/bot{TOKEN} /sendMessage'"),
+                http.client.IncompleteRead(b""), RuntimeError(f"bot{TOKEN}")):
+        failed = check.notify("제목", ["한 줄"], "https://example.com", ENV, Raise(exc))
+        eq(failed, [f"telegram: {type(exc).__name__}"], f"{type(exc).__name__}도 잡아서 종류 이름만 남긴다")
+
+    site = Path(tempfile.mkdtemp())
+    step(site, snap(weekend("2026-12-04", a=["A101"], b=[])))
+    more = snap(weekend("2026-12-04", a=["A101", "A102"], b=[]))
+    code, d, post = step(site, more, post=Raise(http.client.IncompleteRead(b"")))
+    eq((code, d["known"]["2026-12-04|A"], d["push_error"]), (0, ["A101", "A102"], "telegram: IncompleteRead"),
+       "한쪽 전송이 죽어도 확인 결과는 저장한다")
+    code, d, post = step(site, more, post=Raise(http.client.IncompleteRead(b"")))
+    eq((len(post.calls), d["push_error"]), (0, None), "그래서 같은 알림을 되풀이하지 않는다")
+
+    # 토큰에 공백이나 줄바꿈이 섞여 들어온 경우
+    post = Post()
+    failed = check.notify("제목", ["한 줄"], "https://example.com", {**ENV, "TELEGRAM_TOKEN": f" {TOKEN}\n"}, post)
+    eq((failed, f"bot{TOKEN}/sendMessage" in post.calls[1][0]), ([], True), "앞뒤 공백과 줄바꿈은 떼고 보낸다")
+    for bad in (TOKEN[:12] + " " + TOKEN[12:], TOKEN[:12] + "\t" + TOKEN[12:], "tok", TOKEN + "/../x"):
+        post = Post()
+        failed = check.notify("제목", ["한 줄"], "https://example.com", {**ENV, "TELEGRAM_TOKEN": bad}, post)
+        eq((failed, [u for u, _, _ in post.calls if "telegram" in u]), (["telegram: 토큰 꼴이 아님"], []),
+           "토큰 꼴이 아니면 주소를 만들지 않고 보내지도 않는다")
+    eq(check.channels({"TELEGRAM_TOKEN": " ", "TELEGRAM_CHAT_ID": "42", "NTFY_TOPIC": "\n"}), [], "공백뿐인 값은 연결되지 않은 것으로 본다")
+    eq(setup_push.TOKEN_RE is check.TOKEN_RE, True, "연결 도우미와 같은 토큰 꼴 기준을 쓴다")
+
+    def broken(token, method, params=None, timeout=40):
+        raise http.client.IncompleteRead(b"")
+    real = setup_push.urllib.request.urlopen
+    setup_push.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(http.client.IncompleteRead(b""))
+    try:
+        try:
+            setup_push.tg(TOKEN, "getMe")
+            eq("통과", "RuntimeError", "도우미도 예외를 이유만 담아 올린다")
+        except RuntimeError as exc:
+            eq(TOKEN in str(exc), False, "도우미의 오류 문구에 토큰이 없다")
+    finally:
+        setup_push.urllib.request.urlopen = real
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
@@ -360,4 +444,5 @@ if __name__ == "__main__":
     test_map()
     test_weather()
     test_alert_weather()
+    test_hardening()
     print(f"통과: {count}건 대조")

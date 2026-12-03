@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import getpass
 import json
-import re
 import secrets
 import subprocess
 import sys
@@ -25,7 +24,7 @@ import check
 TEST_LINE = "알림 테스트입니다. 이렇게 표시됩니다."
 # 휴대폰에서 손으로 치기 쉽도록 헷갈리는 글자(i, l, o, 0, 1)는 뺀다
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
-TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
+TOKEN_RE = check.TOKEN_RE  # 알림을 보내는 쪽과 같은 기준
 
 
 def make_topic(pick=secrets.choice) -> str:
@@ -57,7 +56,7 @@ def tg(token: str, method: str, params: dict | None = None, timeout: int = 40):
     except urllib.error.HTTPError as exc:
         hint = {401: "토큰이 맞지 않습니다.", 404: "토큰이 맞지 않습니다.", 409: "이 봇은 다른 곳에서 메시지를 받고 있습니다."}
         raise RuntimeError(hint.get(exc.code, f"텔레그램이 요청을 거절했습니다(HTTP {exc.code}).")) from None
-    except (OSError, ValueError) as exc:
+    except Exception as exc:  # 예외 문구에는 토큰이 든 주소가 실릴 수 있어 종류 이름만 남긴다
         raise RuntimeError(f"텔레그램에 연결하지 못했습니다({type(exc).__name__}).") from None
     if not isinstance(data, dict) or not data.get("ok"):
         raise RuntimeError("텔레그램이 요청을 거절했습니다.")

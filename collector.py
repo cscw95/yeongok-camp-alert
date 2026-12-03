@@ -107,6 +107,20 @@ def _strip(html) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", str(html))).strip()
 
 
+def site_name(value) -> str:
+    """예약 사이트가 준 자리 이름을 확인한다. 이 이름은 화면, 변경 기록, 알림 문구에 그대로 쓰인다.
+
+    글자가 아니거나 비어 있으면 응답 형식이 바뀐 것으로 보고 수집 실패로 올린다(조용히 건너뛰면 빈자리를 놓친다).
+    글자이면 제어 문자를 빼고 길이를 줄인다.
+    """
+    if not isinstance(value, str):
+        raise SiteError("예약 사이트 응답의 자리 이름이 글자가 아닙니다.")
+    name = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:20]
+    if not name:
+        raise SiteError("예약 사이트 응답에 이름이 빈 자리가 있습니다.")
+    return name
+
+
 def _label(d: date) -> str:
     return f"{d.month}/{d.day}({WEEKDAYS[d.weekday()]})"
 
@@ -235,7 +249,7 @@ def collect(
                     z["sites"].append(
                         {
                             "id": str(rid),
-                            "name": room.get("tit", rid),
+                            "name": site_name(room.get("tit", rid)),
                             "cert": bool(room.get("cert")),
                             "price": _price(room, res.get("dates") or {}),
                         }

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -21,7 +22,7 @@ from pathlib import Path
 import weather
 from collector import KST, SiteError, collect
 
-VERSION = "cloud-1.4.1"
+VERSION = "cloud-1.4.2"
 ZONES = ("A", "B")
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}
@@ -30,6 +31,7 @@ MAX_LINES = 8  # 알림 한 건에 담는 줄 수(날씨 줄 포함)
 FAIL_ALERT = 6  # 이만큼 연속으로 실패하면 한 번 알린다
 TITLE = "연곡솔향기 캠핑장 빈자리"
 RESERV_URL = "https://camping.gtdc.or.kr/pub/reserv.do"
+TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")  # 텔레그램 봇 토큰의 꼴. 이 꼴이 아니면 주소에 넣지 않는다.
 
 
 def load_config(path: Path) -> dict:
@@ -56,6 +58,17 @@ def load_prev(site: Path) -> dict:
         return prev if isinstance(prev, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def clean_known(known) -> dict:
+    """저장돼 있던 '주말|구역' -> 자리 이름 목록에서 꼴이 맞는 항목만 남긴다.
+
+    잘못된 값이 한 번 저장되면 그 뒤의 비교가 매번 죽으므로, 읽을 때 버려서 스스로 회복하게 한다.
+    """
+    if not isinstance(known, dict):
+        return {}
+    return {k: v for k, v in known.items()
+            if isinstance(k, str) and "|" in k and isinstance(v, list) and all(isinstance(n, str) for n in v)}
 
 
 def save_json(path: Path, obj) -> None:
@@ -88,6 +101,8 @@ def diff(snapshot: dict, known: dict, config: dict, first: bool, today: date):
                 continue
             kid = f"{w['key']}|{letter}"
             names = [s["name"] for s in z["sites"]]
+            if not all(isinstance(n, str) for n in names):  # 수집기가 걸러 주지만, 저장되면 뒤의 실행이 계속 죽으므로 한 번 더 본다
+                raise TypeError("자리 이름이 글자가 아님")
             old = nxt.get(kid)
             nxt[kid] = names
             base = {"ts": ts, "weekend": w["key"], "label": w["label"], "zone": letter}
@@ -116,12 +131,17 @@ def http_post(url: str, body: bytes, headers: dict) -> None:
         res.read()
 
 
+def secret(env, name: str) -> str:
+    """Secret 값을 읽는다. 손으로 넣다가 붙은 앞뒤 공백과 줄바꿈은 뗀다."""
+    return (env.get(name) or "").strip()
+
+
 def channels(env) -> list[str]:
     """휴대폰 알림을 보낼 수 있게 설정된 경로."""
     out = []
-    if env.get("NTFY_TOPIC"):
+    if secret(env, "NTFY_TOPIC"):
         out.append("ntfy")
-    if env.get("TELEGRAM_TOKEN") and env.get("TELEGRAM_CHAT_ID"):
+    if secret(env, "TELEGRAM_TOKEN") and secret(env, "TELEGRAM_CHAT_ID"):
         out.append("telegram")
     return out
 
@@ -156,28 +176,36 @@ def compose(alerts: list, days: dict) -> list[str]:
 
 
 def notify(title: str, lines: list[str], click: str, env, post=http_post) -> list[str]:
-    """설정된 경로로 알림을 보낸다. 실패한 경로의 이름과 이유를 돌려준다(주소와 토큰은 담지 않는다)."""
+    """설정된 경로로 알림을 보낸다. 실패한 경로의 이름과 이유를 돌려준다(주소와 토큰은 담지 않는다).
+
+    전송 중에 어떤 예외가 나도 여기서 잡는다. 예외 문구에는 토큰이 든 주소가 실릴 수 있어 종류 이름만 남기고,
+    한쪽 경로가 죽어도 다른 경로와 그 뒤의 저장이 이어지게 한다.
+    """
     text = "\n".join(lines)
     board = dashboard_url(env)
     failed = []
-    if env.get("NTFY_TOPIC"):
-        msg = {"topic": env["NTFY_TOPIC"], "title": title, "message": text, "click": click, "tags": ["tent"]}
+    topic, token, chat = secret(env, "NTFY_TOPIC"), secret(env, "TELEGRAM_TOKEN"), secret(env, "TELEGRAM_CHAT_ID")
+    if topic:
+        msg = {"topic": topic, "title": title, "message": text, "click": click, "tags": ["tent"]}
         if board:
             msg["icon"] = board + "icon.png"
             msg["actions"] = [{"action": "view", "label": "대시보드", "url": board}]
         try:
-            post((env.get("NTFY_SERVER") or "https://ntfy.sh").rstrip("/"),
+            post((secret(env, "NTFY_SERVER") or "https://ntfy.sh").rstrip("/"),
                  json.dumps(msg).encode(), {"Content-Type": "application/json"})
-        except (OSError, ValueError) as exc:
+        except Exception as exc:
             failed.append(f"ntfy: {type(exc).__name__}")
-    if env.get("TELEGRAM_TOKEN") and env.get("TELEGRAM_CHAT_ID"):
+    if token and chat:
         body = f"{title}\n{text}\n예약: {click}" + (f"\n대시보드: {board}" if board else "")
-        form = {"chat_id": env["TELEGRAM_CHAT_ID"], "text": body, "disable_web_page_preview": "true"}
-        try:
-            post(f"https://api.telegram.org/bot{env['TELEGRAM_TOKEN']}/sendMessage",
-                 urllib.parse.urlencode(form).encode(), {"Content-Type": "application/x-www-form-urlencoded"})
-        except (OSError, ValueError) as exc:
-            failed.append(f"telegram: {type(exc).__name__}")
+        form = {"chat_id": chat, "text": body, "disable_web_page_preview": "true"}
+        if not TOKEN_RE.match(token):
+            failed.append("telegram: 토큰 꼴이 아님")
+        else:
+            try:
+                post(f"https://api.telegram.org/bot{token}/sendMessage",
+                     urllib.parse.urlencode(form).encode(), {"Content-Type": "application/x-www-form-urlencoded"})
+            except Exception as exc:
+                failed.append(f"telegram: {type(exc).__name__}")
     return failed
 
 
@@ -190,7 +218,7 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     now = now or datetime.now(KST)
     prev = load_prev(site)
     snapshot = prev.get("snapshot") if isinstance(prev.get("snapshot"), dict) else None
-    known = prev.get("known") if isinstance(prev.get("known"), dict) else {}
+    known = clean_known(prev.get("known"))
     events = prev.get("events") if isinstance(prev.get("events"), list) else []
     streak = prev.get("fail_streak") if isinstance(prev.get("fail_streak"), int) else 0
     ways = channels(env)
@@ -201,8 +229,16 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     }
     try:
         fresh = collect_fn(ZONES, now=now)
+        # 비교와 문구 만들기도 여기서 한다. 응답 형식이 달라 이 단계가 죽어도 실패로 기록하고 다음 실행으로 넘어간다.
+        new_events, alerts, new_known = diff(fresh, known, config, first=snapshot is None, today=now.date())
+        lines = compose(alerts, forecast()) if alerts and config["notify"] and ways else []
+        parts = [w["label"] + " " + " ".join(f"{k} {len(z['sites'])}면" for k, z in w["zones"].items())
+                 for w in fresh["weekends"] if w["status"] == "open"]
     except Exception as exc:  # 사이트 무응답, 응답 구조 변화 등. 이전 결과는 그대로 둔다.
-        message = str(exc) if isinstance(exc, SiteError) else f"처리 오류: {exc!r}"
+        # 공개되는 파일에는 오류의 종류만 적는다. 자세한 내용은 실행 기록에 남긴다.
+        message = str(exc) if isinstance(exc, SiteError) else f"처리 오류: {type(exc).__name__}"
+        if not isinstance(exc, SiteError):
+            print(f"처리 오류 내용: {exc!r}"[:300])
         out["last_error"] = {"ts": out["checked_at"], "message": message}
         out["fail_streak"] = streak + 1
         if out["fail_streak"] == FAIL_ALERT and config["notify"] and ways:
@@ -214,22 +250,19 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
         print(f"확인 실패({out['fail_streak']}번째): {message}")
         return 1
 
-    new_events, alerts, known = diff(fresh, known, config, first=snapshot is None, today=now.date())
-    out.update(snapshot=fresh, known=known, events=(events + new_events)[-MAX_EVENTS:])
+    out.update(snapshot=fresh, known=new_known, events=(events + new_events)[-MAX_EVENTS:])
+    # 알림을 보내기 전에 먼저 저장한다. 전송 도중 실행이 끊겨도 다음 실행이 같은 자리를 다시 알리지 않는다.
+    save_json(site / "data.json", out)
     sent = 0
-    if alerts and config["notify"] and ways:
-        lines = compose(alerts, forecast())
+    if lines:
         failed = notify(TITLE, lines, f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
         print(f"알림 문구 {len(lines)}줄, 그중 날씨 {sum(1 for x in lines if x.startswith('날씨: '))}줄"
               + (f" (날씨를 읽지 못함: {weather.last_error})" if weather.last_error else ""))
-        out["push_error"] = ", ".join(failed) or None
         sent = len(alerts)
-    save_json(site / "data.json", out)
+        if failed:
+            out["push_error"] = ", ".join(failed)
+            save_json(site / "data.json", out)
 
-    parts = []
-    for w in fresh["weekends"]:
-        if w["status"] == "open":
-            parts.append(w["label"] + " " + " ".join(f"{k} {len(z['sites'])}면" for k, z in w["zones"].items()))
     print("확인 완료: " + (" / ".join(parts) or "열린 주말 없음"))
     print(f"변경 {len(new_events)}건, 알림 대상 {len(alerts)}건, 보낸 알림 {sent}건, 알림 경로 {', '.join(ways) or '없음'}")
     if out["push_error"]:
