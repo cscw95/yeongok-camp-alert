@@ -7,7 +7,7 @@ run-name: ${{ inputs.cont && '빈자리 확인 (이어 달리기)' || '빈자리
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       test_notify:
@@ -33,6 +33,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TEST_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notify }}
+      STALE_SECONDS: 1200 # 이보다 오래 끝나지 않은 실행은 걸린 것으로 본다
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       NTFY_SERVER: ${{ vars.NTFY_SERVER }}
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -42,8 +43,16 @@ jobs:
         id: gate
         if: env.TEST_ONLY != 'true'
         run: |
-          n=$(gh run list --workflow check.yml --limit 30 --json databaseId,status \
-            --jq "[.[] | select(.status != \"completed\" and .databaseId != ${GITHUB_RUN_ID})] | length")
+          # 정상인 실행은 대기 4분과 제한 시간 6분을 합쳐도 11분 안에 끝난다. 그보다 오래 끝나지 않은 실행은
+          # GitHub 쪽에서 걸려 버린 것이므로 살아 있는 것으로 세지 않는다(2026-12-08에 대기열에 걸린 실행 하나가
+          # 33시간 동안 지킴이를 막았다). 걸린 실행은 취소를 시도하되, 취소가 안 되어도 그냥 넘어간다.
+          runs=$(gh run list --workflow check.yml --limit 30 --json databaseId,status,createdAt \
+            --jq "[.[] | select(.status != \"completed\" and .databaseId != ${GITHUB_RUN_ID}) | {id: .databaseId, age: ((now - (.createdAt | fromdateiso8601)) | floor)}]")
+          for id in $(echo "$runs" | jq -r ".[] | select(.age > ${STALE_SECONDS}) | .id"); do
+            echo "오래 걸려 있는 실행 ${id}은 세지 않고 취소를 시도합니다."
+            gh run cancel "$id" >/dev/null 2>&1 || echo "  취소되지 않았습니다(넘어감)."
+          done
+          n=$(echo "$runs" | jq "[.[] | select(.age <= ${STALE_SECONDS})] | length")
           echo "진행 중이거나 기다리는 다른 실행: ${n}개"
           if [ "$n" = "0" ]; then echo "alone=true" >> "$GITHUB_OUTPUT"; fi
           if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$n" != "0" ]; then

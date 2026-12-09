@@ -22,13 +22,14 @@ from pathlib import Path
 import weather
 from collector import KST, SiteError, collect
 
-VERSION = "cloud-1.4.2"
+VERSION = "cloud-1.4.3"
 ZONES = ("A", "B")
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}
 MAX_EVENTS = 200
 MAX_LINES = 8  # 알림 한 건에 담는 줄 수(날씨 줄 포함)
 FAIL_ALERT = 6  # 이만큼 연속으로 실패하면 한 번 알린다
+GAP_ALERT = timedelta(minutes=60)  # 확인이 이보다 오래 끊겼다가 다시 돌면 한 번 알린다
 TITLE = "연곡솔향기 캠핑장 빈자리"
 RESERV_URL = "https://camping.gtdc.or.kr/pub/reserv.do"
 TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")  # 텔레그램 봇 토큰의 꼴. 이 꼴이 아니면 주소에 넣지 않는다.
@@ -151,6 +152,24 @@ def dashboard_url(env) -> str | None:
     return f"https://{owner.lower()}.github.io/{name}/" if owner and name else None
 
 
+def gap_notice(prev_at, now: datetime) -> str | None:
+    """확인이 오래 끊겼다가 다시 돌기 시작했으면 그 사실을 알리는 한 줄. 끊긴 적이 없으면 None.
+
+    GitHub의 실행이 걸려 이어 달리기가 멈추면 그동안은 알림도 오지 않는다. 다시 돌기 시작한 첫 실행이
+    언제부터 얼마나 비었는지 알려, 그 사이에 놓친 자리가 있을 수 있음을 알게 한다.
+    """
+    try:
+        last = datetime.fromisoformat(prev_at)
+        gap = now - last
+    except (TypeError, ValueError):
+        return None
+    if gap < GAP_ALERT:
+        return None
+    hours = gap.total_seconds() / 3600
+    span = f"약 {round(hours)}시간" if hours >= 2 else f"약 {round(hours * 60)}분"
+    return f"빈자리 확인이 {last.month}/{last.day} {last:%H:%M}부터 {span} 멈췄다가 다시 시작했습니다."
+
+
 def compose(alerts: list, days: dict) -> list[str]:
     """알림 문구를 줄 단위로 만든다. 주말마다 그 주말의 날씨 한 줄을 붙이고, 길면 줄인다.
 
@@ -232,6 +251,11 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
         # 비교와 문구 만들기도 여기서 한다. 응답 형식이 달라 이 단계가 죽어도 실패로 기록하고 다음 실행으로 넘어간다.
         new_events, alerts, new_known = diff(fresh, known, config, first=snapshot is None, today=now.date())
         lines = compose(alerts, forecast()) if alerts and config["notify"] and ways else []
+        notice = gap_notice(prev.get("checked_at"), now)
+        if notice:
+            print(notice)
+            if config["notify"] and ways:
+                lines.insert(0, notice)
         parts = [w["label"] + " " + " ".join(f"{k} {len(z['sites'])}면" for k, z in w["zones"].items())
                  for w in fresh["weekends"] if w["status"] == "open"]
     except Exception as exc:  # 사이트 무응답, 응답 구조 변화 등. 이전 결과는 그대로 둔다.
@@ -255,7 +279,8 @@ def run(site: Path, config: dict, env=os.environ, collect_fn=collect, post=http_
     save_json(site / "data.json", out)
     sent = 0
     if lines:
-        failed = notify(TITLE, lines, f"{RESERV_URL}?tmonth={alerts[0][1]}", env, post)
+        click = f"{RESERV_URL}?tmonth={alerts[0][1]}" if alerts else (dashboard_url(env) or RESERV_URL)
+        failed = notify(TITLE, lines, click, env, post)
         print(f"알림 문구 {len(lines)}줄, 그중 날씨 {sum(1 for x in lines if x.startswith('날씨: '))}줄"
               + (f" (날씨를 읽지 못함: {weather.last_error})" if weather.last_error else ""))
         sent = len(alerts)

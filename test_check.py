@@ -56,7 +56,7 @@ class Post:
             raise OSError("전송 실패")
 
 
-def step(site: Path, snapshot, cfg=None, env=ENV, post=None, forecast=None):
+def step(site: Path, snapshot, cfg=None, env=ENV, post=None, forecast=None, now=None):
     """한 번 확인하고 (종료 코드, data.json, 전송 기록)을 돌려준다. snapshot이 예외면 수집 실패.
 
     날씨는 실제로 읽지 않는다. forecast를 주지 않으면 예보가 없는 것으로 친다.
@@ -69,7 +69,7 @@ def step(site: Path, snapshot, cfg=None, env=ENV, post=None, forecast=None):
         return snapshot
 
     with contextlib.redirect_stdout(io.StringIO()):  # 실행 요약 출력은 시험에서 보지 않는다
-        code = check.run(site, {**check.DEFAULT_CONFIG, **(cfg or {})}, env, fake, post, NOW, forecast or dict)
+        code = check.run(site, {**check.DEFAULT_CONFIG, **(cfg or {})}, env, fake, post, now or NOW, forecast or dict)
     return code, json.loads((site / "data.json").read_text("utf-8")), post
 
 
@@ -435,6 +435,38 @@ def test_hardening() -> None:
         setup_push.urllib.request.urlopen = real
 
 
+def test_gap() -> None:
+    """확인이 오래 끊겼다가 다시 돌면 한 번 알리는지 본다(2026-12-08에 33시간 멈춘 일)."""
+    from datetime import timedelta
+    eq(check.gap_notice("2026-12-08T04:11:47+09:00", datetime(2026, 12, 9, 13, 41, tzinfo=KST)),
+       "빈자리 확인이 12/8 04:11부터 약 33시간 멈췄다가 다시 시작했습니다.", "오래 끊긴 경우의 문구")
+    eq(check.gap_notice("2026-12-09T12:11:00+09:00", datetime(2026, 12, 9, 13, 41, tzinfo=KST)),
+       "빈자리 확인이 12/9 12:11부터 약 90분 멈췄다가 다시 시작했습니다.", "두 시간이 안 되면 분으로 적는다")
+    eq(check.gap_notice("2026-12-09T13:36:00+09:00", datetime(2026, 12, 9, 13, 41, tzinfo=KST)), None, "평소 간격이면 알리지 않는다")
+    for bad in (None, "", "어제", 5):
+        eq(check.gap_notice(bad, NOW), None, f"이전 시각이 없거나 잘못됐으면 알리지 않는다: {bad!r}")
+
+    site = Path(tempfile.mkdtemp())
+    same = snap(weekend("2026-12-04", a=["A101"], b=[]))
+    step(site, same)
+    later = NOW + timedelta(hours=33, minutes=30)
+    code, d, post = step(site, same, now=later)
+    text = json.loads(post.calls[0][1])
+    eq((code, len(post.calls), text["message"]), (0, 2, "빈자리 확인이 12/2 09:00부터 약 34시간 멈췄다가 다시 시작했습니다."),
+       "바뀐 자리가 없어도 다시 시작했다고 알린다")
+    eq(text["click"], "https://someone.github.io/camp/", "누르면 대시보드가 열린다")
+    code, d, post = step(site, same, now=later + timedelta(minutes=5))
+    eq(len(post.calls), 0, "다음 실행부터는 다시 알리지 않는다")
+
+    more = snap(weekend("2026-12-04", a=["A101", "A102"], b=[]))
+    code, d, post = step(site, more, now=later + timedelta(hours=3))
+    lines = json.loads(post.calls[0][1])["message"].splitlines()
+    eq((lines[0].startswith("빈자리 확인이 12/3 18:35부터 약 3시간"), lines[1]), (True, "12/4(금) A구역 빈자리 A102"),
+       "새 자리가 있으면 멈췄다는 줄 뒤에 이어서 알린다")
+    code, d, post = step(site, same, cfg={"notify": False}, now=later + timedelta(hours=9))
+    eq(len(post.calls), 0, "알림을 꺼 두었으면 보내지 않는다")
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
@@ -445,4 +477,5 @@ if __name__ == "__main__":
     test_weather()
     test_alert_weather()
     test_hardening()
+    test_gap()
     print(f"통과: {count}건 대조")
