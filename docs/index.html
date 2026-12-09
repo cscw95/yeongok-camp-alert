@@ -67,6 +67,10 @@
   .btn.primary { background: var(--pine); border-color: var(--pine); color: #fff; }
   @media (prefers-color-scheme: dark) { .btn.primary { color: #0e1a14; } }
   .btn:disabled { opacity: .55; cursor: default; }
+  .stall { margin: 16px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--caution-soft); color: var(--caution); font-size: 14px;
+    display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .stall b { font-weight: 700; }
+  .stall a { margin-left: auto; font-weight: 700; color: inherit; white-space: nowrap; }
   .error { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
 
   /* 주말 고르기 */
@@ -328,6 +332,10 @@
   </header>
 
   <div class="error" id="error" hidden></div>
+  <div class="stall" id="stall" role="status" hidden>
+    <span id="stallText"></span>
+    <a id="stallLink" target="_blank" rel="noopener" hidden>지금 다시 시작하기 ↗</a>
+  </div>
 
   <p class="section-title" id="weeksTitle" hidden>주말을 누르면 그 주말에 비어 있는 자리가 배치도에 표시됩니다</p>
   <section class="weeks" id="weeks" aria-live="polite"></section>
@@ -400,12 +408,13 @@
   </footer>
 </main>
 
-<script src="map.js?v=cloud-1.6.0"></script>
-<script src="weather.js?v=cloud-1.6.0"></script>
+<script src="map.js?v=cloud-1.7.0"></script>
+<script src="weather.js?v=cloud-1.7.0"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const FRESH_MS = 30 * 60 * 1000;
 const LATE_MIN = 20;       // 마지막 확인이 이보다 오래되면 늦어지고 있다고 표시한다
+const STALL_MIN = 45;      // 이보다 오래 멈춰 있으면 스스로 되살아나지 못한 것으로 보고 직접 다시 시작하라고 안내한다
 const RELOAD_MS = 120000;  // 화면이 열려 있는 동안 결과를 다시 읽는 간격
 const BRANCH = 'data';
 const LOG_SHORT = 12;      // 변경 기록을 처음에 보여 주는 건수
@@ -765,6 +774,14 @@ function tick() {
   next.className = late ? 'late' : '';
   const ago = min < 1 ? '방금 전' : min < 60 ? `${min}분 전` : `${Math.floor(min / 60)}시간 ${min % 60}분 전`;
   next.textContent = late ? `${ago}, 확인이 늦어지고 있음` : ago;
+  // 멈춰 있을 때는 눈에 띄게 알리고, 기다려도 되는지와 직접 되살리는 길을 안내한다
+  $('stall').hidden = !late;
+  if (late) {
+    $('stallText').replaceChildren(el('b', { text: `빈자리 확인이 ${ago.replace(' 전', '')}째 멈춰 있습니다.` }),
+      min < STALL_MIN ? ' 지킴이가 약 10분마다 살펴보고 되살리므로 조금 기다리면 다시 돕니다.'
+        : ' 스스로 되살아나지 못하고 있습니다. 오른쪽 링크에서 Run workflow를 누르면 바로 다시 시작됩니다.');
+    if (REPO) { $('stallLink').href = `https://github.com/${REPO}/actions/workflows/check.yml`; $('stallLink').hidden = false; }
+  }
 }
 
 let first = true;

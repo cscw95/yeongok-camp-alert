@@ -1,9 +1,12 @@
 name: 빈자리 확인
-run-name: ${{ inputs.cont && '빈자리 확인 (이어 달리기)' || '빈자리 확인' }}
+run-name: ${{ inputs.role == 'guard' && '빈자리 확인 (지킴이)' || inputs.cont && '빈자리 확인 (이어 달리기)' || '빈자리 확인' }}
 
-# 확인이 끝날 때마다 다음 확인을 스스로 걸어 둔다(이어 달리기).
-# 다음 확인은 pace 환경의 대기 시간(4분) 동안 기다렸다가 돈다. 기다리는 동안에는 서버를 쓰지 않는다.
-# GitHub의 예약 실행(schedule)은 제때 돌지 않는 일이 많아서, 이어 달리기가 끊겼을 때 다시 시작하는 지킴이로만 쓴다.
+# 두 줄이 서로를 살피며 돈다(판단은 chain.py가 한다).
+#   확인 줄:   약 5분마다 빈자리를 확인하고 다음 확인을 스스로 걸어 둔다(pace 환경의 대기 4분 뒤에 돈다).
+#   지킴이 줄: 약 10분마다 깨어나 확인 줄이 살아 있는지만 본다(guard 환경의 대기 9분). 죽어 있으면 확인을 바로 실행시킨다.
+# 두 줄은 서로의 다음 실행이 걸려 있는지도 살펴 없으면 대신 걸어 준다. 기다리는 동안에는 서버를 쓰지 않는다.
+# 걸어 둔 실행이 GitHub 쪽에서 걸려 버리는 일이 있어서(2026-12-08에 33시간 멈춤) 이렇게 한다.
+# GitHub의 예약 실행(schedule)은 하루에 두세 번만 돌므로, 두 줄이 한꺼번에 끊겼을 때 다시 시작하는 마지막 수단으로만 쓴다.
 
 on:
   schedule:
@@ -18,51 +21,37 @@ on:
         description: 자동 이어 달리기용 (비워 두세요)
         type: string
         default: ""
+      role:
+        description: 자동 이어 달리기용 (비워 두세요)
+        type: string
+        default: ""
 
 permissions:
   contents: write # 확인 결과를 data 가지에 올린다
-  actions: write # 다음 확인을 걸어 둔다
+  actions: write # 다음 실행을 걸어 두고, 걸린 실행을 취소한다
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 6
-    environment: ${{ inputs.cont && 'pace' || 'direct' }}
+    # 스스로 걸어 둔 실행만 대기 시간을 거친다. 직접 실행, 예약 실행, 지킴이가 되살린 확인은 바로 돈다.
+    environment: ${{ inputs.cont && (inputs.role == 'guard' && 'guard' || 'pace') || 'direct' }}
     env:
       REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TEST_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.test_notify }}
-      STALE_SECONDS: 1200 # 이보다 오래 끝나지 않은 실행은 걸린 것으로 본다
-      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-      NTFY_SERVER: ${{ vars.NTFY_SERVER }}
-      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ROLE: ${{ inputs.role == 'guard' && 'guard' || 'main' }}
+      CONT: ${{ inputs.cont }}
     steps:
-      - name: 다른 실행이 있는지 보기
+      - name: 코드 가져오기
+        run: git clone -q --depth=1 "$REMOTE" .
+
+      # 이번 실행이 할 일을 정한다: 빈자리를 확인할지(check), 같은 줄의 다른 실행에 양보하고 물러날지(proceed).
+      - name: 이어 달리기 상태 보기
         id: gate
         if: env.TEST_ONLY != 'true'
-        run: |
-          # 정상인 실행은 대기 4분과 제한 시간 6분을 합쳐도 11분 안에 끝난다. 그보다 오래 끝나지 않은 실행은
-          # GitHub 쪽에서 걸려 버린 것이므로 살아 있는 것으로 세지 않는다(2026-12-08에 대기열에 걸린 실행 하나가
-          # 33시간 동안 지킴이를 막았다). 걸린 실행은 취소를 시도하되, 취소가 안 되어도 그냥 넘어간다.
-          runs=$(gh run list --workflow check.yml --limit 30 --json databaseId,status,createdAt \
-            --jq "[.[] | select(.status != \"completed\" and .databaseId != ${GITHUB_RUN_ID}) | {id: .databaseId, age: ((now - (.createdAt | fromdateiso8601)) | floor)}]")
-          for id in $(echo "$runs" | jq -r ".[] | select(.age > ${STALE_SECONDS}) | .id"); do
-            echo "오래 걸려 있는 실행 ${id}은 세지 않고 취소를 시도합니다."
-            gh run cancel "$id" >/dev/null 2>&1 || echo "  취소되지 않았습니다(넘어감)."
-          done
-          n=$(echo "$runs" | jq "[.[] | select(.age <= ${STALE_SECONDS})] | length")
-          echo "진행 중이거나 기다리는 다른 실행: ${n}개"
-          if [ "$n" = "0" ]; then echo "alone=true" >> "$GITHUB_OUTPUT"; fi
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && [ "$n" != "0" ]; then
-            echo "이어 달리기가 살아 있으므로 이번 지킴이 실행은 건너뜁니다."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: 코드 가져오기
-        if: steps.gate.outputs.skip != 'true'
-        run: git clone -q --depth=1 "$REMOTE" .
+        run: python3 chain.py gate
 
       # 직접 실행했을 때만 날씨가 읽히는지 기록에 남긴다(알림은 보내지 않는다). 읽지 못해도 실행은 계속한다.
       - name: 날씨 읽기 확인
@@ -71,34 +60,50 @@ jobs:
 
       - name: 휴대폰 알림 테스트
         if: env.TEST_ONLY == 'true'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ vars.NTFY_SERVER }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python3 check.py --test-notify
 
       - name: 이전 결과 가져오기
-        if: env.TEST_ONLY != 'true' && steps.gate.outputs.skip != 'true'
+        if: steps.gate.outputs.check == 'true'
         run: sh publish.sh fetch
 
+      # 알림에 쓰는 비밀 값은 이 단계와 알림 테스트 단계에만 준다.
       - name: 빈자리 확인
         id: check
-        if: env.TEST_ONLY != 'true' && steps.gate.outputs.skip != 'true'
+        if: steps.gate.outputs.check == 'true'
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ vars.NTFY_SERVER }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           code=0
           python3 check.py --site site --strict || code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
       - name: 결과 올리기
-        if: env.TEST_ONLY != 'true' && steps.gate.outputs.skip != 'true'
+        if: steps.gate.outputs.check == 'true'
         run: sh publish.sh push
 
-      # 이어 달리기 중이면 항상, 아니면 다른 실행이 없을 때만 다음 확인을 걸어 둔다(이어 달리기가 둘이 되지 않게).
-      # 앞 단계가 실패해도 걸어 두고, 실행을 직접 취소했을 때는 걸지 않는다(취소하면 이어 달리기가 멈춘다).
-      - name: 다음 확인 걸어 두기
-        if: ${{ !cancelled() && env.TEST_ONLY != 'true' && steps.gate.outputs.skip != 'true' && (inputs.cont || steps.gate.outputs.alone == 'true') }}
-        run: gh workflow run check.yml --ref "$GITHUB_REF_NAME" -f cont="$GITHUB_RUN_ID"
+      # 앞 단계가 실패해도 다음 실행은 걸어 두고, 실행을 직접 취소했을 때는 걸지 않는다(취소하면 그 줄이 멈춘다).
+      # 코드를 가져오지 못해 chain.py가 없으면, 스스로 걸어 둔 실행은 같은 줄의 다음 실행만 그대로 걸어 둔다.
+      - name: 다음 실행 걸어 두기
+        if: ${{ !cancelled() && env.TEST_ONLY != 'true' && steps.gate.outputs.proceed != 'false' }}
+        run: |
+          if [ -f chain.py ]; then
+            python3 chain.py after
+          elif [ -n "$CONT" ]; then
+            gh workflow run check.yml --ref "$GITHUB_REF_NAME" -f cont="$GITHUB_RUN_ID" -f role="$ROLE"
+          fi
 
       # 자동 실행은 사이트가 잠깐 안 될 때마다 실패 메일이 오지 않도록 성공으로 끝낸다(대시보드에 표시됨).
       # 사람이 직접 실행했을 때만 실패로 표시해 바로 알 수 있게 한다.
       - name: 직접 실행했을 때 확인 실패 표시
-        if: env.TEST_ONLY != 'true' && github.event_name == 'workflow_dispatch' && !inputs.cont && steps.check.outputs.code != '0'
+        if: env.TEST_ONLY != 'true' && github.event_name == 'workflow_dispatch' && !inputs.cont && steps.check.outputs.code && steps.check.outputs.code != '0'
         run: |
           echo "예약 현황 조회에 실패했습니다. 위 '빈자리 확인' 단계의 출력을 확인하세요."
           exit 1

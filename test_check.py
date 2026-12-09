@@ -10,6 +10,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
+import chain
 import check
 import setup_push
 import weather
@@ -477,6 +478,126 @@ def test_gap() -> None:
     eq(len(post.calls), 0, "알림을 꺼 두었으면 보내지 않는다")
 
 
+def test_chain() -> None:
+    """이어 달리기 관리(chain.py): 걸린 실행, 갈라진 줄, 죽은 줄을 가려 다음 실행을 정하는지 본다."""
+    from datetime import timedelta, timezone
+    now = datetime(2026, 12, 9, 5, 0, 0, tzinfo=timezone.utc)
+
+    def run(rid, status, age, title="빈자리 확인 (이어 달리기)", idle=None, event="workflow_dispatch"):
+        created = now - timedelta(seconds=age)
+        updated = now - timedelta(seconds=age if idle is None else idle)
+        return {"databaseId": rid, "status": status, "event": event, "displayTitle": title,
+                "createdAt": created.strftime("%Y-%m-%dT%H:%M:%SZ"), "updatedAt": updated.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    G = "빈자리 확인 (지킴이)"
+
+    eq((chain.role_of(run(1, "waiting", 5)), chain.role_of(run(1, "waiting", 5, G)), chain.role_of(run(1, "waiting", 5, "빈자리 확인"))),
+       ("main", "guard", "main"), "이름으로 줄을 가린다")
+    for status, age, idle, want, what in (
+            ("waiting", 200, None, True, "기다리는 실행은 살아 있다"),
+            ("in_progress", 30, None, True, "돌고 있는 실행은 살아 있다"),
+            ("waiting", 1201, None, False, "20분 넘게 끝나지 않으면 걸린 것이다"),
+            ("queued", 10, None, True, "방금 건 실행은 대기열에 있어도 살아 있다"),
+            ("queued", 120588, None, False, "대기열에 33시간 머문 실행은 걸린 것이다"),
+            ("queued", 181, None, False, "대기열에 3분 넘게 그대로면 걸린 것이다"),
+            ("queued", 300, 20, True, "대기를 마치고 러너를 기다리는 실행은 살아 있다"),
+            ("completed", 5, None, False, "끝난 실행은 세지 않는다")):
+        eq(chain.is_live(run(1, status, age, idle=idle), now), want, what)
+    eq(chain.is_live({"databaseId": 1, "status": "waiting", "createdAt": "이상한 값"}, now), False, "시각을 읽지 못하면 세지 않는다")
+
+    # 평소: 확인 줄 실행 10이 돌고 있고 지킴이 줄의 20이 기다리는 중
+    me = run(10, "in_progress", 280)
+    usual = [me, run(20, "waiting", 100, G), run(9, "completed", 560)]
+    eq(chain.gate("main", "workflow_dispatch", True, 10, usual, now), {"proceed": True, "check": True, "stale": [], "why": "빈자리를 확인합니다."}, "평소의 확인")
+    plan = chain.after("main", "workflow_dispatch", True, 10, usual, now)
+    eq((plan["main"], plan["guard"]), ("cont", False), "평소에는 다음 확인만 건다")
+
+    # 지킴이 줄이 죽은 경우
+    plan = chain.after("main", "workflow_dispatch", True, 10, [me, run(20, "queued", 5000, G)], now)
+    eq((plan["main"], plan["guard"]), ("cont", True), "지킴이 줄에 살아 있는 실행이 없으면 대신 걸어 준다")
+    eq(chain.gate("main", "workflow_dispatch", True, 10, [me, run(20, "queued", 5000, G)], now)["stale"], [20], "걸린 실행은 취소를 시도할 목록에 넣는다")
+
+    # 다음 확인이 이미 걸려 있는 경우(줄이 둘로 갈라졌다가 합쳐지는 길)
+    plan = chain.after("main", "workflow_dispatch", True, 10, [me, run(11, "waiting", 30), run(20, "waiting", 100, G)], now)
+    eq((plan["main"], plan["guard"]), (None, False), "다음 확인이 이미 걸려 있으면 또 걸지 않는다")
+    twin = [run(10, "in_progress", 300), run(12, "in_progress", 280), run(20, "waiting", 100, G)]
+    eq(chain.gate("main", "workflow_dispatch", True, 12, twin, now)["proceed"], False, "같은 줄에서 뒤에 걸린 실행은 물러난다")
+    eq(chain.gate("main", "workflow_dispatch", True, 10, twin, now)["proceed"], True, "먼저 걸린 실행은 계속한다")
+
+    # 지킴이의 눈으로
+    guard = run(20, "in_progress", 560, G)
+    eq(chain.gate("guard", "workflow_dispatch", True, 20, [guard, run(11, "waiting", 100)], now),
+       {"proceed": True, "check": False, "stale": [], "why": "지킴이 줄: 확인 줄이 살아 있는지 봅니다."}, "지킴이는 빈자리를 확인하지 않는다")
+    plan = chain.after("guard", "workflow_dispatch", True, 20, [guard, run(11, "waiting", 100)], now)
+    eq((plan["main"], plan["guard"]), (None, True), "확인 줄이 살아 있으면 자기 다음 실행만 건다")
+    plan = chain.after("guard", "workflow_dispatch", True, 20, [guard, run(11, "queued", 120588)], now)
+    eq((plan["main"], plan["guard"]), ("now", True), "확인 줄이 걸려 있으면 확인을 바로 실행시킨다(2026-12-08의 경우)")
+    plan = chain.after("guard", "workflow_dispatch", True, 20, [guard, run(9, "completed", 900)], now)
+    eq(plan["main"], "now", "확인 줄에 실행이 아예 없어도 바로 실행시킨다")
+    eq(chain.gate("guard", "workflow_dispatch", True, 22, [run(20, "in_progress", 30, G), run(22, "in_progress", 20, G)], now)["proceed"], False,
+       "지킴이가 둘이면 뒤의 것이 물러난다")
+
+    # 예약 실행과 직접 실행
+    sched = run(30, "in_progress", 10, "빈자리 확인", event="schedule")
+    eq(chain.gate("main", "schedule", False, 30, [sched, run(11, "waiting", 100)], now)["check"], False, "확인 줄이 살아 있으면 예약 실행은 확인을 건너뛴다")
+    eq(chain.gate("main", "schedule", False, 30, [sched, run(11, "queued", 120588)], now)["check"], True, "걸린 실행뿐이면 예약 실행이 확인한다")
+    plan = chain.after("main", "schedule", False, 30, [sched, run(11, "queued", 120588)], now)
+    eq((plan["main"], plan["guard"]), ("cont", True), "예약 실행이 두 줄을 모두 다시 시작시킨다")
+    plan = chain.after("main", "schedule", False, 30, [sched, run(11, "waiting", 100), run(20, "waiting", 100, G)], now)
+    eq((plan["main"], plan["guard"]), (None, False), "두 줄이 살아 있으면 예약 실행은 아무것도 걸지 않는다")
+    manual = run(40, "in_progress", 10, "빈자리 확인")
+    eq(chain.gate("main", "workflow_dispatch", False, 40, [manual, run(11, "waiting", 100)], now)["check"], True, "직접 실행은 언제나 확인한다")
+    eq(chain.after("main", "workflow_dispatch", False, 40, [manual, run(11, "waiting", 100)], now)["main"], None, "직접 실행은 이어 달리기가 살아 있으면 줄을 늘리지 않는다")
+    eq(chain.after("main", "workflow_dispatch", False, 40, [manual], now)["main"], "cont", "이어 달리기가 없으면 직접 실행이 시작시킨다")
+
+    # 대기 시간 설정이 빠져 바로 시작된 경우: 쉬지 않고 도는 일이 없어야 한다
+    fast = run(50, "in_progress", 15)
+    plan = chain.after("main", "workflow_dispatch", True, 50, [fast, run(20, "waiting", 100, G)], now)
+    eq((plan["main"], len(plan["notes"])), (None, 1), "대기 없이 시작된 확인은 다음 확인을 걸지 않는다")
+    fast_guard = run(60, "in_progress", 15, G)
+    plan = chain.after("guard", "workflow_dispatch", True, 60, [fast_guard, run(11, "waiting", 100)], now)
+    eq(plan["guard"], False, "대기 없이 시작된 지킴이는 다음 지킴이를 걸지 않는다")
+
+    # 걸어 두기: 자리를 잡았는지 확인하고, 대기열에 걸리면 다시 건다
+    class Gh:
+        def __init__(self, statuses, fail_first=False):
+            self.statuses, self.fail_first = list(statuses), fail_first   # 걸 때마다 생기는 실행이 거칠 상태들
+            self.runs, self.calls, self.next_id = [run(10, "in_progress", 280)], [], 100
+
+        def __call__(self, cmd, **kwargs):
+            self.calls.append(cmd[1:3])
+            if cmd[1:3] == ["workflow", "run"]:
+                if self.fail_first:
+                    self.fail_first = False
+                    return type("R", (), {"returncode": 1, "stdout": "", "stderr": "HTTP 500"})()
+                title = G if "role=guard" in cmd else ("빈자리 확인 (이어 달리기)" if any(c.startswith("cont=") for c in cmd) else "빈자리 확인")
+                self.runs.insert(0, dict(run(self.next_id, "queued", 1, title), states=list(self.statuses.pop(0))))
+                self.next_id += 1
+                return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+            for r in self.runs:  # 목록을 읽을 때마다 새 실행의 상태가 한 단계씩 나아간다
+                if r.get("states"):
+                    r["status"] = r["states"].pop(0)
+            return type("R", (), {"returncode": 0, "stdout": json.dumps([{k: v for k, v in r.items() if k != "states"} for r in self.runs]), "stderr": ""})()
+
+    quiet = contextlib.redirect_stdout(io.StringIO())
+    with quiet:
+        gh = Gh([["queued", "waiting"]])
+        eq((chain.dispatch("cont", 10, "main", gh, sleep=lambda s: None), sum(c == ["workflow", "run"] for c in gh.calls)), (True, 1), "자리를 잡으면 한 번으로 끝난다")
+        gh = Gh([["queued"] * 20, ["waiting"]])
+        eq((chain.dispatch("cont", 10, "main", gh, sleep=lambda s: None), sum(c == ["workflow", "run"] for c in gh.calls)), (True, 2), "대기열에 걸리면 다시 건다")
+        gh = Gh([["waiting"]], fail_first=True)
+        eq((chain.dispatch("guard", 10, "main", gh, sleep=lambda s: None), sum(c == ["workflow", "run"] for c in gh.calls)), (True, 2), "걸기가 실패하면 다시 시도한다")
+        gh = Gh([["queued"] * 20] * 3)
+        eq((chain.dispatch("now", 10, "main", gh, sleep=lambda s: None), sum(c == ["workflow", "run"] for c in gh.calls)), (False, chain.DISPATCH_TRIES), "끝내 안 되면 포기하고 알린다")
+        gh = Gh([["in_progress"]])
+        chain.dispatch("now", 10, "main", gh, sleep=lambda s: None)
+    eq(gh.runs[0]["displayTitle"], "빈자리 확인", "바로 확인은 대기 없이 도는 실행으로 건다")
+
+    # 워크플로의 이름 규칙과 맞는지
+    yml = (Path(__file__).parent / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
+    eq((f"({chain.GUARD_MARK})" in yml, f"({chain.CONT_MARK})" in yml, "python3 chain.py gate" in yml, "python3 chain.py after" in yml),
+       (True, True, True, True), "워크플로가 같은 이름 규칙과 명령을 쓴다")
+
+
 if __name__ == "__main__":
     test_flow()
     test_config()
@@ -488,4 +609,5 @@ if __name__ == "__main__":
     test_alert_weather()
     test_hardening()
     test_gap()
+    test_chain()
     print(f"통과: {count}건 대조")
