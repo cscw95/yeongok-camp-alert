@@ -17,11 +17,14 @@ from datetime import date, timedelta
 PLACE = (37.858, 128.853)  # 연곡해변 캠핑장 (위도, 경도)
 DAYS = 16
 POP_SHOWN = 30   # 강수확률이 이 값 이상이면 문구에 넣는다
-GUST_STRONG = 14  # 순간 바람(m/s)이 이 값 이상이면 강풍
+# 텐트를 쳐 둔 채로 버티기에 신경 써야 하는 바람(m/s). (하루 최대 풍속, 순간 최대 풍속) 가운데 하나라도 넘으면 해당한다.
+WIND_CAUTION = (8, 12)  # 바람 주의: 타프와 큰 텐트는 스트링과 팩 보강
+WIND_STRONG = (11, 16)  # 강풍: 텐트를 유지하기 어려울 수 있음
+WIND_NAMES = ("", "바람 주의", "강풍")
 URL = (
     "https://api.open-meteo.com/v1/forecast"
     f"?latitude={PLACE[0]}&longitude={PLACE[1]}"
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max"
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max"
     f"&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days={DAYS}"
 )
 
@@ -45,7 +48,7 @@ def http_get(url: str) -> bytes:
 
 
 def parse(payload: dict) -> dict:
-    """응답을 날짜별로 정리한다. {'2026-12-04': {'code', 'tmax', 'tmin', 'pop', 'gust'}}"""
+    """응답을 날짜별로 정리한다. {'2026-12-04': {'code', 'tmax', 'tmin', 'pop', 'wind', 'gust'}}"""
     daily = payload.get("daily") if isinstance(payload, dict) else None
     if not isinstance(daily, dict):
         return {}
@@ -60,12 +63,13 @@ def parse(payload: dict) -> dict:
 
     code, tmax, tmin = column("weather_code"), column("temperature_2m_max"), column("temperature_2m_min")
     pop, gust = column("precipitation_probability_max"), column("wind_gusts_10m_max")
+    wind = column("wind_speed_10m_max")
     out = {}
     for i, day in enumerate(column("time")):
         c, hi, lo = num(code, i), num(tmax, i), num(tmin, i)
         if not isinstance(day, str) or c is None or hi is None or lo is None:
             continue
-        out[day] = {"code": int(c), "tmax": hi, "tmin": lo, "pop": num(pop, i), "gust": num(gust, i)}
+        out[day] = {"code": int(c), "tmax": hi, "tmin": lo, "pop": num(pop, i), "wind": num(wind, i), "gust": num(gust, i)}
     return out
 
 
@@ -94,6 +98,19 @@ def fetch(get=http_get, tries: int = 2, wait: float = 3.0) -> dict:
     return {}
 
 
+def wind_level(d: dict) -> int:
+    """그날 바람이 텐트에 주는 부담. 0 보통, 1 바람 주의, 2 강풍."""
+    def over(limit) -> bool:
+        wind, gust = d.get("wind"), d.get("gust")
+        return (wind is not None and wind >= limit[0]) or (gust is not None and gust >= limit[1])
+    return 2 if over(WIND_STRONG) else 1 if over(WIND_CAUTION) else 0
+
+
+def wind_peak(d: dict) -> float:
+    """그날 가장 센 바람(순간 최대와 최대 풍속 가운데 큰 값)."""
+    return max(d.get("wind") or 0, d.get("gust") or 0)
+
+
 def _deg(v: float) -> str:
     return f"{math.floor(v + 0.5)}°"  # 화면(Math.round)과 같은 반올림
 
@@ -101,7 +118,7 @@ def _deg(v: float) -> str:
 def weekend_line(days: dict, fri: date) -> str | None:
     """금, 토, 일 날씨를 한 줄로. 예보가 하루도 없으면 None.
 
-    예: 날씨: 금 흐림 14°/7° 강수 69%, 토 소나기 13°/3° 강수 100%, 일 맑음 9°/-1° 영하
+    예: 날씨: 금 흐림 14°/7° 강수 69%, 토 소나기 13°/3° 강수 100% 바람 주의 14m/s, 일 맑음 9°/-1° 영하
     """
     parts = []
     for i, dow in enumerate("금토일"):
@@ -111,8 +128,8 @@ def weekend_line(days: dict, fri: date) -> str | None:
         text = f"{dow} {CODES.get(d['code'], '예보 없음')} {_deg(d['tmax'])}/{_deg(d['tmin'])}"
         if d.get("pop") is not None and d["pop"] >= POP_SHOWN:
             text += f" 강수 {round(d['pop'])}%"
-        if d.get("gust") is not None and d["gust"] >= GUST_STRONG:
-            text += " 강풍"
+        if wind_level(d):
+            text += f" {WIND_NAMES[wind_level(d)]} {math.floor(wind_peak(d) + 0.5)}m/s"
         if d["tmin"] <= 0:
             text += " 영하"
         parts.append(text)

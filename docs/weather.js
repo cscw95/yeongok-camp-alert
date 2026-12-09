@@ -90,14 +90,32 @@
   }
 
   // 야영에 영향이 큰 조건을 짧은 말로 뽑는다
+  // 텐트를 쳐 둔 채로 버티기에 신경 써야 하는 바람(m/s). [하루 최대 풍속, 순간 최대 풍속] 가운데 하나라도 넘으면 해당한다.
+  // 알림 문구(weather.py)와 같은 기준이어야 한다.
+  const WIND_CAUTION = [8, 12];   // 바람 주의: 타프와 큰 텐트는 스트링과 팩 보강
+  const WIND_STRONG = [11, 16];   // 강풍: 텐트를 유지하기 어려울 수 있음
+  const WIND_NAMES = ['', '바람 주의', '강풍'];
+  function windLevel(d) {
+    const over = ([wind, gust]) => (d.wind != null && d.wind >= wind) || (d.gust != null && d.gust >= gust);
+    return over(WIND_STRONG) ? 2 : over(WIND_CAUTION) ? 1 : 0;
+  }
+  // 그날 가장 센 바람(순간 최대와 최대 풍속 가운데 큰 값)
+  const windPeak = (d) => Math.max(d.wind == null ? 0 : d.wind, d.gust == null ? 0 : d.gust);
+  function windMark(size = 13) {
+    return sv('svg', { class: 'wx-mark', viewBox: '0 0 14 14', width: size, height: size, 'aria-hidden': 'true' },
+      sv('path', { class: 'tri', d: 'M7 1.2 13.4 12.6H0.6Z' }),
+      sv('path', { class: 'bang', d: 'M7 5.2V8.7' }), sv('circle', { class: 'dot', cx: 7, cy: 10.7, r: 0.85 }));
+  }
+
   function cautions(d) {
     const out = [];
-    if (d.gust != null && d.gust >= 14) out.push('강풍');
+    if (windLevel(d)) out.push(WIND_NAMES[windLevel(d)]);
     if (d.rain != null && d.rain >= 20 && (d.snow || 0) < 1) out.push('많은 비');
     if (d.snow != null && d.snow >= 1) out.push('눈');
     if (d.tmin <= 0) out.push('영하');
     return out;
   }
 
-  window.CampWeather = { PLACE, DAYS, SURE_DAYS, CODES, describe, icon, load, byDate, cautions };
+  window.CampWeather = { PLACE, DAYS, SURE_DAYS, CODES, WIND_CAUTION, WIND_STRONG, WIND_NAMES,
+    describe, icon, load, byDate, cautions, windLevel, windPeak, windMark };
 })();

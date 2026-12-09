@@ -17,6 +17,7 @@
     --b: #b4520e; --b-soft: #f8e2cc; --b-on: #ffffff;
     --fresh: #1f8a57; --fresh-soft: #d9f0e2;
     --warn: #a23b2a; --warn-soft: #f6dfda;
+    --caution: #8a5a00; --caution-soft: #fbeab8;
     --m-ground: #f6f0df; --m-sea: #c7deeb; --m-sea-line: #9cc4da; --m-sand: #efe2c2; --m-land: #e2ead4;
     --m-path: #faf6ea; --m-other: #d9d6c6; --m-tree: #b3cba6;
     --shadow: 0 1px 2px rgba(28,38,33,.06), 0 8px 24px rgba(28,38,33,.06);
@@ -31,6 +32,7 @@
       --b: #f0a260; --b-soft: #3f2a1b; --b-on: #2b1705;
       --fresh: #6fd39f; --fresh-soft: #1d3a2b;
       --warn: #f0907f; --warn-soft: #3d2420;
+      --caution: #f2c14e; --caution-soft: #3d3110;
       --m-ground: #232a25; --m-sea: #173442; --m-sea-line: #2a5266; --m-sand: #3a3628; --m-land: #1c2a22;
       --m-path: #303b34; --m-other: #2c342e; --m-tree: #2e4c3a;
       --shadow: 0 1px 2px rgba(0,0,0,.35);
@@ -101,8 +103,18 @@
   .wx-day .dow { font-weight: 650; }
   .wx-day .temp { color: var(--ink); font-weight: 650; white-space: nowrap; letter-spacing: -.01em; }
   .wx-day .temp i { font-style: normal; font-weight: 500; color: var(--faint); }
-  .wx-day .pop { font-size: 11.5px; font-weight: 650; color: var(--a); }
+  .wx-day .pop { font-size: 11.5px; font-weight: 650; color: var(--a); min-height: 18px; }
   .wx-day.far { opacity: .7; }
+  .wx-day.windy { opacity: 1; }
+  .wx-day .wind { display: inline-flex; align-items: center; gap: 3px; margin-top: 2px; padding: 1px 7px 1px 5px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .wind.lv1, .wx-warn.wind1 { color: var(--caution); background: var(--caution-soft); }
+  .wind.lv2 { color: var(--warn); background: var(--warn-soft); }
+  .wx-mark { flex: none; }
+  .wx-mark .tri { fill: currentColor; }
+  .wx-mark .bang { stroke: var(--surface); stroke-width: 1.5; stroke-linecap: round; fill: none; }
+  .wx-mark .dot { fill: var(--surface); }
+  .wx-warn { display: inline-flex; align-items: center; gap: 3px; }
   .wx-detail { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--sunken); }
   .wx-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; }
   .wx-cell { display: flex; gap: 10px; align-items: flex-start; min-width: 0; font-size: 13.5px; }
@@ -352,8 +364,8 @@
   </footer>
 </main>
 
-<script src="map.js?v=cloud-1.4.3"></script>
-<script src="weather.js?v=cloud-1.4.3"></script>
+<script src="map.js?v=cloud-1.5.0"></script>
+<script src="weather.js?v=cloud-1.5.0"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const FRESH_MS = 30 * 60 * 1000;
@@ -468,6 +480,10 @@ function setView(name, focusSite) {
   for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(b.dataset.view === name));
 }
 
+const one = (v) => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
+const windText = (d) => (d.wind == null ? '' : `바람 최대 ${one(d.wind)}m/s`) + (d.wind != null && d.gust != null ? ', ' : '')
+  + (d.gust == null ? '' : `순간 ${one(d.gust)}m/s`);
+
 // 주말 카드에 넣는 금, 토, 일 날씨
 function wxRow(w) {
   if (weatherState === 'fail') return null;
@@ -478,10 +494,15 @@ function wxRow(w) {
   return el('div', { class: 'wk-wx' }, days.map(([dow, date]) => {
     const d = weather[date];
     if (!d) return el('div', { class: 'wx-day far' }, el('span', { class: 'dow', text: dow }), el('span', { text: '예보 전' }));
-    return el('div', { class: 'wx-day' + (d.far ? ' far' : ''), title: WX.describe(d.code)[1] },
+    const lv = WX.windLevel(d);
+    const tip = WX.describe(d.code)[1] + (lv ? `, ${WX.WIND_NAMES[lv]}: ${windText(d)}` : '');
+    return el('div', { class: 'wx-day' + (d.far ? ' far' : '') + (lv ? ' windy' : ''), title: tip },
       el('span', { class: 'dow', text: dow }), WX.icon(d.code, 24),
       el('span', { class: 'temp' }, deg(d.tmax), el('i', { text: ` / ${deg(d.tmin)}` })),
-      d.pop != null && d.pop >= 30 ? el('span', { class: 'pop', text: `${d.pop}%` }) : null);
+      el('span', { class: 'pop', text: d.pop != null && d.pop >= 30 ? `${d.pop}%` : '' }),  // 비어도 자리를 지켜 바람 표시의 높이를 맞춘다
+      // 텐트를 쳐 둔 채로 버티기에 신경 써야 하는 바람이 있는 날
+      lv ? el('span', { class: `wind lv${lv}`, 'aria-label': `${WX.WIND_NAMES[lv]}, ${windText(d)}` },
+        WX.windMark(), `${Math.round(WX.windPeak(d))}m/s`) : null);
   }));
 }
 
@@ -491,22 +512,26 @@ function renderWx(w) {
   const days = weatherState === 'ok' ? weekendDays(w).filter(([, date]) => weather[date]) : [];
   box.hidden = !days.length;
   if (!days.length) return;
-  const one = (v) => (Math.round(v * 10) / 10).toLocaleString('ko-KR');
+  const windy = days.some(([, date]) => WX.windLevel(weather[date]));
   fill(box,
     el('div', { class: 'wx-cells' }, days.map(([dow, date]) => {
       const d = weather[date];
       const wet = d.snow >= 0.1 ? `, 눈 ${one(d.snow)}cm` : d.rain >= 0.1 ? `, 강수량 ${one(d.rain)}mm` : '';
-      const wind = d.wind == null ? '' : `바람 최대 ${one(d.wind)}m/s` + (d.gust == null ? '' : `, 순간 ${one(d.gust)}m/s`);
+      const wind = windText(d);
       return el('div', { class: 'wx-cell' + (d.far ? ' far' : '') }, WX.icon(d.code, 34),
         el('div', {},
           el('div', { class: 'wx-when' }, el('b', { text: `${dow} ${md(date)}` }), el('span', { text: WX.describe(d.code)[1] }),
-            WX.cautions(d).map((c) => el('span', { class: 'wx-warn', text: c }))),
+            WX.cautions(d).map((c) => {
+              const lv = WX.WIND_NAMES.indexOf(c);  // 바람 표시에는 주의 마크를 붙인다
+              return el('span', { class: 'wx-warn' + (lv === 1 ? ' wind1' : '') }, lv > 0 ? WX.windMark(12) : null, c);
+            })),
           el('div', { class: 'wx-nums', text: `최고 ${deg(d.tmax)} 최저 ${deg(d.tmin)}` + (d.pop == null ? '' : `, 강수확률 ${d.pop}%`) + wet }),
           wind ? el('div', { class: 'wx-nums', text: wind }) : null));
     })),
     el('p', { class: 'wx-note', text: '연곡해변 기준 예보입니다.'
       + (days.length < 3 ? ' 아직 예보가 나오지 않은 날은 빠져 있습니다.' : '')
-      + (days.some(([, date]) => weather[date].far) ? ` ${WX.SURE_DAYS + 1}일 뒤부터의 예보는 바뀔 가능성이 큽니다.` : '') }));
+      + (days.some(([, date]) => weather[date].far) ? ` ${WX.SURE_DAYS + 1}일 뒤부터의 예보는 바뀔 가능성이 큽니다.` : '')
+      + (windy ? ` 바람 주의는 하루 최대 풍속 ${WX.WIND_CAUTION[0]}m/s 또는 순간 ${WX.WIND_CAUTION[1]}m/s 이상, 강풍은 ${WX.WIND_STRONG[0]}m/s 또는 ${WX.WIND_STRONG[1]}m/s 이상인 날입니다.` : '') }));
 }
 
 async function loadWeather() {

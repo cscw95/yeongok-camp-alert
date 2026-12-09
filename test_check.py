@@ -282,10 +282,10 @@ def test_weather() -> None:
 
 
 DAYS = {  # 시험용 예보
-    "2026-12-04": {"code": 3, "tmax": 14.4, "tmin": 7.1, "pop": 69, "gust": 6.7},
-    "2026-12-05": {"code": 81, "tmax": 12.7, "tmin": 3.4, "pop": 100, "gust": 14.2},
-    "2026-12-06": {"code": 0, "tmax": 2.5, "tmin": -0.6, "pop": 10, "gust": None},
-    "2026-12-11": {"code": 71, "tmax": 1.4, "tmin": -3.5, "pop": None, "gust": 5.0},
+    "2026-12-04": {"code": 3, "tmax": 14.4, "tmin": 7.1, "pop": 69, "wind": 4.5, "gust": 6.7},
+    "2026-12-05": {"code": 81, "tmax": 12.7, "tmin": 3.4, "pop": 100, "wind": 6.0, "gust": 14.2},
+    "2026-12-06": {"code": 0, "tmax": 2.5, "tmin": -0.6, "pop": 10, "wind": 11.4, "gust": None},
+    "2026-12-11": {"code": 71, "tmax": 1.4, "tmin": -3.5, "pop": None, "wind": None, "gust": 5.0},
 }
 
 
@@ -294,7 +294,7 @@ def test_alert_weather() -> None:
     import re
     from datetime import date
     line = weather.weekend_line(DAYS, date(2026, 12, 4))
-    eq(line, "날씨: 금 흐림 14°/7° 강수 69%, 토 소나기 13°/3° 강수 100% 강풍, 일 맑음 3°/-1° 영하", "주말 날씨 한 줄")
+    eq(line, "날씨: 금 흐림 14°/7° 강수 69%, 토 소나기 13°/3° 강수 100% 바람 주의 14m/s, 일 맑음 3°/-1° 강풍 11m/s 영하", "주말 날씨 한 줄")
     eq(weather.weekend_line(DAYS, date(2026, 12, 11)), "날씨: 금 약한 눈 1°/-3° 영하", "예보가 나온 날만 넣는다")
     eq(weather.weekend_line(DAYS, date(2026, 12, 18)), None, "예보가 없는 주말은 날씨 줄이 없다")
 
@@ -307,7 +307,7 @@ def test_alert_weather() -> None:
 
     payload = {"daily": {"time": ["2026-12-04", "2026-12-05", "나쁜날"], "weather_code": [3, None, 1],
                          "temperature_2m_max": [14.4, 9, "x"], "temperature_2m_min": [7.1, 2, 0],
-                         "precipitation_probability_max": [69], "wind_gusts_10m_max": [6.7, float("nan")]}}
+                         "precipitation_probability_max": [69], "wind_speed_10m_max": [4.5], "wind_gusts_10m_max": [6.7, float("nan")]}}
     eq(weather.parse(payload), {"2026-12-04": DAYS["2026-12-04"]}, "빠지거나 잘못된 값이 있는 날은 버린다")
     eq(weather.parse({"daily": "x"}), {}, "응답 꼴이 다르면 빈 값")
     eq(weather.fetch(lambda url: b"<html>", wait=0), {}, "날씨를 읽지 못하면 빈 값")
@@ -348,8 +348,16 @@ def test_alert_weather() -> None:
     eq((lat, lon), weather.PLACE, "알림과 화면의 날씨 위치가 같다")
     table = js[js.index("const CODES = {"):js.index("const describe")]
     eq({int(m[1]): m[2] for m in re.finditer(r"\b(\d+): \['\w+', '([^']+)'\]", table)}, weather.CODES, "알림과 화면의 날씨 코드표가 같다")
-    eq((f"d.gust >= {weather.GUST_STRONG}" in js, f"forecast_days={{DAYS}}" in js or "forecast_days=${DAYS}" in js,
-        int(re.search(r"const DAYS = (\d+)", js)[1])), (True, True, weather.DAYS), "강풍 기준과 예보 일수가 같다")
+    eq(("forecast_days=${DAYS}" in js, int(re.search(r"const DAYS = (\d+)", js)[1])), (True, weather.DAYS), "예보 일수가 같다")
+    limits = {k: tuple(int(v) for v in re.search(rf"const {k} = \[(\d+), (\d+)\]", js).groups()) for k in ("WIND_CAUTION", "WIND_STRONG")}
+    eq((limits["WIND_CAUTION"], limits["WIND_STRONG"]), (weather.WIND_CAUTION, weather.WIND_STRONG), "알림과 화면의 바람 기준이 같다")
+    eq(tuple(re.search(r"const WIND_NAMES = \['', '([^']+)', '([^']+)'\]", js).groups()), weather.WIND_NAMES[1:], "바람 표시 이름이 같다")
+
+    # 바람 단계: 하루 최대 풍속과 순간 최대 풍속 가운데 하나라도 기준을 넘으면 해당한다
+    for wind, gust, want in ((7.9, 11.9, 0), (8.0, 5.0, 1), (3.0, 12.0, 1), (None, 15.9, 1), (11.0, None, 2), (2.0, 16.0, 2),
+                             (None, None, 0), (10.9, 15.9, 1)):
+        eq(weather.wind_level({"wind": wind, "gust": gust}), want, f"바람 단계: 최대 {wind}, 순간 {gust}")
+    eq((weather.wind_peak({"wind": 9.7, "gust": 10.4}), weather.wind_peak({"wind": None, "gust": None})), (10.4, 0), "가장 센 바람 값")
 
 
 def test_hardening() -> None:
