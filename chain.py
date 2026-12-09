@@ -140,7 +140,7 @@ def dispatch(kind: str, me: int, ref: str, run=subprocess.run, sleep=time.sleep)
     """
     fields = {"cont": ["-f", f"cont={me}"], "now": [], "guard": ["-f", "role=guard", "-f", f"cont={me}"]}[kind]
     want_role = "guard" if kind == "guard" else "main"
-    name = {"cont": "다음 확인", "now": "바로 확인", "guard": "지킴이"}[kind]
+    name = {"cont": "다음 확인 실행", "now": "바로 확인하는 실행", "guard": "지킴이 실행"}[kind]
     for attempt in range(1, DISPATCH_TRIES + 1):
         before = max([r["databaseId"] for r in (list_runs(run) or [])] + [me])
         ok, text = gh(["workflow", "run", WORKFLOW, "--ref", ref, *fields], run)
@@ -156,7 +156,7 @@ def dispatch(kind: str, me: int, ref: str, run=subprocess.run, sleep=time.sleep)
             if new:
                 state = str(new[0].get("status"))
                 if state in STARTED:
-                    print(f"{name}을 걸어 두었습니다: 실행 {new[0]['databaseId']} ({state})")
+                    print(f"{name}을 걸어 두었습니다: {new[0]['databaseId']} ({state})")
                     return True
         print(f"{name}으로 건 실행이 자리를 잡지 못했습니다({attempt}번째, 상태: {state}).")
     print(f"{name}을 걸지 못했습니다. 다른 줄이나 예약 실행이 되살릴 때까지 이 줄은 멈춥니다.")
