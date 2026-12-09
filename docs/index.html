@@ -92,6 +92,7 @@
   .wx-icon { flex: none; overflow: visible; --wx-cloud: #b7c0bb; --wx-cloud-dark: #8d9892; }
   @media (prefers-color-scheme: dark) { .wx-icon { --wx-cloud: #8a968f; --wx-cloud-dark: #66736c; } }
   .wx-sun, .wx-bolt { fill: #e9ab17; }
+  .wx-moon { fill: #c9a64a; }
   .wx-sun-ray path { stroke: #e9ab17; stroke-width: 1.7; stroke-linecap: round; fill: none; }
   .wx-cloud { fill: var(--wx-cloud); } .wx-cloud.dark { fill: var(--wx-cloud-dark); }
   .wx-line { stroke: var(--wx-cloud-dark); stroke-width: 1.7; stroke-linecap: round; fill: none; }
@@ -123,6 +124,32 @@
   .wx-when b { font-size: 14.5px; }
   .wx-nums { color: var(--muted); }
   .wx-warn { font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); white-space: nowrap; }
+  /* 날짜 칸에 마우스를 올리거나 눌렀을 때 뜨는 시간대별 날씨 */
+  .wx-cell { position: relative; margin: -6px -8px; padding: 6px 8px; border-radius: 10px; }
+  .wx-cell.has-hours { cursor: pointer; }
+  .wx-cell.has-hours:hover, .wx-cell.has-hours:focus-visible, .wx-cell.open { background: var(--surface); }
+  .wx-more { font-size: 11.5px; color: var(--faint); margin-left: 2px; }
+  .wx-pop { display: none; position: absolute; z-index: 20; top: 100%; left: 0; margin-top: 6px; width: max-content; max-width: min(600px, 92vw);
+    padding: 12px 14px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(20,28,24,.22); font-size: 12px; color: var(--muted); cursor: default; }
+  .wx-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }  /* 칸과 표 사이를 건너갈 때 닫히지 않게 */
+  .wx-cell:nth-child(2) .wx-pop { left: 50%; transform: translateX(-50%); }
+  .wx-cell:nth-child(3) .wx-pop { left: auto; right: 0; }
+  .wx-cell.has-hours:hover .wx-pop, .wx-cell.has-hours:focus-within .wx-pop, .wx-cell.open .wx-pop { display: block; }
+  .wx-pop h4 { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+  .wx-pop h4 span { font-weight: 500; color: var(--faint); margin-left: 6px; font-size: 12px; }
+  .wx-hours { display: grid; grid-template-columns: auto repeat(var(--n, 8), minmax(44px, 1fr)); gap: 2px 0; align-items: center; justify-items: center; }
+  .wx-hours > * { width: 100%; text-align: center; padding: 2px 4px; white-space: nowrap; }
+  .wx-hours .lab { text-align: left; padding-left: 0; padding-right: 10px; color: var(--faint); font-size: 11.5px; }
+  .wx-hours .hr { font-weight: 650; color: var(--ink); }
+  .wx-hours .ic { display: grid; place-items: center; }
+  .wx-hours .tp { color: var(--ink); font-weight: 650; }
+  .wx-hours .wet { color: var(--a); font-weight: 650; }
+  .wx-hours .lv1 { background: var(--caution-soft); color: var(--caution); font-weight: 700; }
+  .wx-hours .lv2 { background: var(--warn-soft); color: var(--warn); font-weight: 700; }
+  .wx-hours .lv1.top, .wx-hours .lv2.top { border-radius: 6px 6px 0 0; }
+  .wx-hours .lv1.bot, .wx-hours .lv2.bot { border-radius: 0 0 6px 6px; }
+  .wx-pop p { margin: 8px 0 0; font-size: 11.5px; color: var(--faint); white-space: normal; }
   .wx-note { margin: 9px 0 0; font-size: 12.5px; color: var(--faint); }
   .soon { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
   .soon span { padding: 3px 11px; border: 1px dashed var(--line); border-radius: 999px; white-space: nowrap; }
@@ -260,6 +287,15 @@
     .map-card { padding: 14px 12px; }
     .zones, .bottom { grid-template-columns: 1fr; }
     .wx-cells { grid-template-columns: 1fr; }
+    /* 좁은 화면에서는 표를 띄우지 않고 그 칸 아래에 펼친다 */
+    .wx-cell { flex-wrap: wrap; }
+    .wx-cell .wx-pop, .wx-cell:nth-child(2) .wx-pop, .wx-cell:nth-child(3) .wx-pop { position: static; transform: none; flex: 0 0 100%; width: auto;
+      max-width: none; margin-top: 8px; padding: 10px 8px 8px; box-shadow: none; overflow-x: auto; }
+    .wx-cell.has-hours:hover .wx-pop, .wx-cell.has-hours:focus-within .wx-pop { display: none; }
+    .wx-cell.open .wx-pop, .wx-cell.open:hover .wx-pop, .wx-cell.open:focus-within .wx-pop { display: block; }
+    .wx-hours { grid-template-columns: auto repeat(var(--n, 8), minmax(26px, 1fr)); font-size: 11px; }
+    .wx-hours > * { padding: 2px 0; }
+    .wx-hours .lab { padding-right: 4px; font-size: 10.5px; }
     /* 좁은 화면에서는 배치도를 먼저 보여 주고 날씨 상세는 그 아래에 둔다 */
     .map-card { display: flex; flex-direction: column; }
     .wx-detail { order: 5; margin: 12px 0 0; }
@@ -364,8 +400,8 @@
   </footer>
 </main>
 
-<script src="map.js?v=cloud-1.5.0"></script>
-<script src="weather.js?v=cloud-1.5.0"></script>
+<script src="map.js?v=cloud-1.6.0"></script>
+<script src="weather.js?v=cloud-1.6.0"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const FRESH_MS = 30 * 60 * 1000;
@@ -379,6 +415,7 @@ let selWeek = decodeURIComponent(location.hash.slice(1)) || null;  // 고른 주
 let selSite = null;                                                 // 고른 자리 이름
 const WX = window.CampWeather || null;
 let weather = {}, weatherState = WX ? 'wait' : 'fail', weatherAt = 0;   // wait, ok, fail
+let openWx = null;   // 시간대별 날씨를 눌러서 펼쳐 둔 날짜
 const map = window.CampMap ? CampMap.build($('map'), $('mapWrap')) : null;
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -506,6 +543,35 @@ function wxRow(w) {
   }));
 }
 
+// 한 날짜의 시간대별 날씨 표(기온, 강수, 바람). 시간별 자료가 없으면 null.
+function hourlyPop(dow, date, d) {
+  const bs = WX.blocks(d.hours).filter(Boolean);
+  if (!bs.length) return null;
+  const n0 = (v) => (v == null ? '' : String(Math.round(v)));
+  const row = (label, cls, cell) => [el('span', { class: 'lab', text: label }),
+    ...bs.map((b) => { const c = cell(b); return c instanceof Node ? c : el('span', { class: cls, text: c }); })];
+  const windCell = (key, edge) => (b) => el('span', { class: (b.level ? `lv${b.level} ${edge}` : ''), text: n0(b[key]) });
+  return el('div', { class: 'wx-pop', role: 'group', 'aria-label': `${dow} ${md(date)} 시간대별 날씨` },
+    el('h4', { text: `${dow} ${md(date)} 시간대별 날씨` }, el('span', { text: `${WX.HOUR_STEP}시간 단위` })),
+    el('div', { class: 'wx-hours', style: `--n: ${bs.length}` },
+      row('시각', 'hr', (b) => `${b.h}시`),
+      row('날씨', 'ic', (b) => (b.code == null ? '' : el('span', { class: 'ic' }, WX.icon(b.code, 20, WX.isNight(date, b.h))))),
+      row('기온', 'tp', (b) => (b.t == null ? '' : deg(b.t))),
+      row('강수확률', 'wet', (b) => (b.pop == null ? '' : `${Math.round(b.pop)}%`)),
+      row('강수량 mm', 'wet', (b) => (b.rain != null && b.rain >= 0.05 ? one(b.rain) : '')),
+      row('바람 m/s', '', windCell('wind', 'top')),
+      row('순간 m/s', '', windCell('gust', 'bot'))),
+    el('p', { text: '기온은 그 시간대의 평균, 강수량은 합, 강수확률과 바람은 최댓값입니다. 색이 칠해진 시간대는 바람 주의(노랑) 또는 강풍(빨강)입니다.' }));
+}
+
+function applyOpenWx() {
+  for (const cell of document.querySelectorAll('#wxDetail .wx-cell.has-hours')) {
+    const on = cell.dataset.date === openWx;
+    cell.classList.toggle('open', on);
+    cell.setAttribute('aria-expanded', String(on));
+  }
+}
+
 // 고른 주말의 날씨를 배치도 위에 자세히 보여 준다
 function renderWx(w) {
   const box = $('wxDetail');
@@ -518,7 +584,9 @@ function renderWx(w) {
       const d = weather[date];
       const wet = d.snow >= 0.1 ? `, 눈 ${one(d.snow)}cm` : d.rain >= 0.1 ? `, 강수량 ${one(d.rain)}mm` : '';
       const wind = windText(d);
-      return el('div', { class: 'wx-cell' + (d.far ? ' far' : '') }, WX.icon(d.code, 34),
+      const pop = hourlyPop(dow, date, d);
+      return el('div', { class: 'wx-cell' + (d.far ? ' far' : '') + (pop ? ' has-hours' : ''), 'data-date': date,
+        tabindex: pop ? '0' : null, role: pop ? 'button' : null, 'aria-expanded': pop ? 'false' : null }, WX.icon(d.code, 34),
         el('div', {},
           el('div', { class: 'wx-when' }, el('b', { text: `${dow} ${md(date)}` }), el('span', { text: WX.describe(d.code)[1] }),
             WX.cautions(d).map((c) => {
@@ -526,12 +594,14 @@ function renderWx(w) {
               return el('span', { class: 'wx-warn' + (lv === 1 ? ' wind1' : '') }, lv > 0 ? WX.windMark(12) : null, c);
             })),
           el('div', { class: 'wx-nums', text: `최고 ${deg(d.tmax)} 최저 ${deg(d.tmin)}` + (d.pop == null ? '' : `, 강수확률 ${d.pop}%`) + wet }),
-          wind ? el('div', { class: 'wx-nums', text: wind }) : null));
+          wind ? el('div', { class: 'wx-nums', text: wind }) : null),
+        pop);
     })),
-    el('p', { class: 'wx-note', text: '연곡해변 기준 예보입니다.'
+    el('p', { class: 'wx-note', text: '연곡해변 기준 예보입니다. 날짜에 마우스를 올리거나 누르면 시간대별 날씨가 나옵니다.'
       + (days.length < 3 ? ' 아직 예보가 나오지 않은 날은 빠져 있습니다.' : '')
       + (days.some(([, date]) => weather[date].far) ? ` ${WX.SURE_DAYS + 1}일 뒤부터의 예보는 바뀔 가능성이 큽니다.` : '')
       + (windy ? ` 바람 주의는 하루 최대 풍속 ${WX.WIND_CAUTION[0]}m/s 또는 순간 ${WX.WIND_CAUTION[1]}m/s 이상, 강풍은 ${WX.WIND_STRONG[0]}m/s 또는 ${WX.WIND_STRONG[1]}m/s 이상인 날입니다.` : '') }));
+  applyOpenWx();
 }
 
 async function loadWeather() {
@@ -732,6 +802,22 @@ $('refresh').addEventListener('click', async () => {
 });
 for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => setView(b.dataset.view));
 $('more').addEventListener('click', () => { logAll = true; render(); });
+// 시간대별 날씨: 마우스를 올리면 뜨고, 누르면 펼쳐 둔다(터치 화면에서는 누르는 것이 유일한 방법이다)
+$('wxDetail').addEventListener('click', (e) => {
+  if (e.target.closest('.wx-pop')) return;  // 표 안을 누른 것은 그대로 둔다
+  const cell = e.target.closest('.wx-cell.has-hours');
+  if (!cell) return;
+  openWx = openWx === cell.dataset.date ? null : cell.dataset.date;
+  applyOpenWx();
+});
+$('wxDetail').addEventListener('keydown', (e) => {
+  const cell = e.target.closest && e.target.closest('.wx-cell.has-hours');
+  if (e.key === 'Escape' && openWx) { openWx = null; applyOpenWx(); if (cell) cell.blur(); }
+  if (cell && e.target === cell && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cell.click(); }
+});
+document.addEventListener('click', (e) => {
+  if (openWx && !e.target.closest('#wxDetail')) { openWx = null; applyOpenWx(); }
+});
 // 배치도가 칸보다 넓어 옆으로 밀 수 있을 때만 안내 문구를 보여 준다
 if (window.ResizeObserver) new ResizeObserver(() => {
   $('swipe').hidden = $('mapWrap').scrollWidth <= $('mapWrap').clientWidth + 1;

@@ -275,10 +275,12 @@ def test_weather() -> None:
     want = {0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99}
     eq(codes, want, "WMO 날씨 코드가 모두 표에 있다")
     kinds = {m[2] for m in re.finditer(r"\b(\d+): \['(\w+)', '[^']+'\]", table)}
-    drawn = set(re.findall(r"^    (\w+): \(\) => \[", text, re.M))
+    drawn = set(re.findall(r"^    (\w+): \((?:night)?\) =>", text, re.M))
     eq(kinds <= drawn, True, "표에 나온 그림 종류가 모두 그려져 있다")
     page = (docs / "index.html").read_text(encoding="utf-8")
     eq(f"weather.js?v={check.VERSION}" in page, True, "화면이 같은 판의 날씨 파일을 읽는다")
+    for name in ("weather_code", "temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "wind_gusts_10m"):
+        eq(bool(re.search(rf"&hourly=[\w,]*\b{name}\b", text)), True, f"시간대별 날씨에 쓰는 값을 함께 읽는다: {name}")
 
 
 DAYS = {  # 시험용 예보

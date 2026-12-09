@@ -22,7 +22,7 @@ from pathlib import Path
 import weather
 from collector import KST, SiteError, collect
 
-VERSION = "cloud-1.5.0"
+VERSION = "cloud-1.6.0"
 ZONES = ("A", "B")
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = {"notify": True, "mode": "any", "muted": []}
